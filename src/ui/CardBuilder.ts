@@ -6,6 +6,8 @@ import path from 'path';
 import logger from '@/logger.js';
 import { loadImageCached } from '@/api/imageCache.js';
 
+const FONT_FAMILY = 'monospace';
+
 export const BOA_LOGO_BUFFER = readFileSync(path.join(process.cwd(), 'src/assets/boa-logo.png'));
 
 let _logoImage: Image | null = null;
@@ -85,13 +87,11 @@ export class CardBuilder {
     const textX = TOKENS.SPACING.PAD_X + LOGO_SIZE + 15;
     this.ctx.textBaseline = 'middle';
 
-    // Title: bold 12px, centered slightly above midline
-    this.ctx.font = 'bold 12px monospace';
+    this.ctx.font = `bold 14px ${FONT_FAMILY}`;
     this.ctx.fillStyle = TOKENS.COLORS.GOLD;
     this.ctx.fillText(title.toUpperCase(), textX, centerY - 10 + 2);
 
-    // Subtitle: 14px, centered slightly below midline
-    this.ctx.font = '14px monospace';
+    this.ctx.font = `12px ${FONT_FAMILY}`;
     this.ctx.fillStyle = TOKENS.COLORS.HEADER_MUTED;
     this.ctx.fillText(subtitle, textX, centerY + 10 + 2);
 
@@ -109,7 +109,7 @@ export class CardBuilder {
 
     this.ctx.textBaseline = 'middle';
 
-    this.ctx.font = 'bold 14px monospace';
+    this.ctx.font = `bold 14px ${FONT_FAMILY}`;
     this.ctx.fillStyle = TOKENS.COLORS.WHITE;
     this.ctx.fillText(
       opts.ign ?? 'Not Linked',
@@ -117,7 +117,7 @@ export class CardBuilder {
       this.y + TOKENS.SPACING.IDENTITY_H / 2 - 9 + 2,
     );
 
-    this.ctx.font = '12px monospace';
+    this.ctx.font = `12px ${FONT_FAMILY}`;
     this.ctx.fillStyle = TOKENS.COLORS.HEADER_MUTED;
     this.ctx.fillText(
       `@${opts.username}`,
@@ -145,11 +145,11 @@ export class CardBuilder {
     this.ctx.textBaseline = 'middle';
     const midY = this.y + rowHeight / 2;
 
-    this.ctx.font = 'bold 13px monospace';
+    this.ctx.font = `bold 13px ${FONT_FAMILY}`;
     this.ctx.fillStyle = TOKENS.COLORS.WHITE;
     this.ctx.fillText(opts.name, nameX, midY + 2);
 
-    this.ctx.font = '11px monospace';
+    this.ctx.font = `11px ${FONT_FAMILY}`;
     this.ctx.fillStyle = TOKENS.COLORS.HEADER_MUTED;
     const rightW = this.ctx.measureText(opts.rightText).width;
     this.ctx.fillText(opts.rightText, this.width - TOKENS.SPACING.PAD_X - rightW, midY + 2);
@@ -162,13 +162,11 @@ export class CardBuilder {
       const midY = this.y + TOKENS.SPACING.ROW_H / 2;
       this.ctx.textBaseline = 'middle';
 
-      // Key
-      this.ctx.font = '11px monospace';
+      this.ctx.font = `11px ${FONT_FAMILY}`;
       this.ctx.fillStyle = TOKENS.COLORS.KEY;
       this.ctx.fillText(row.key.toUpperCase(), TOKENS.SPACING.PAD_X, midY + 2);
 
-      // Value
-      this.ctx.font = '12.5px monospace';
+      this.ctx.font = `12.5px ${FONT_FAMILY}`;
       this.ctx.fillStyle = row.color ?? TOKENS.COLORS.WHITE;
 
       let val = row.value;
@@ -195,7 +193,7 @@ export class CardBuilder {
     this.ctx.fillStyle = TOKENS.COLORS.TABLE_HEADER_BG;
     this.ctx.fillRect(0, this.y, this.width, headerHeight);
 
-    this.ctx.font = '10px monospace';
+    this.ctx.font = `10px ${FONT_FAMILY}`;
     this.ctx.fillStyle = TOKENS.COLORS.KEY;
     const midY = this.y + headerHeight / 2;
 
@@ -211,7 +209,7 @@ export class CardBuilder {
     this.drawSeparator();
 
     if (opts.rows.length === 0) {
-      this.ctx.font = '12px monospace';
+      this.ctx.font = `12px ${FONT_FAMILY}`;
       this.ctx.fillStyle = TOKENS.COLORS.HEADER_MUTED;
       this.ctx.textBaseline = 'middle';
       const midRowY = this.y + TOKENS.SPACING.TABLE_ROW_H / 2;
@@ -224,7 +222,7 @@ export class CardBuilder {
 
         row.forEach((cell, i) => {
           const col = opts.columns[i];
-          this.ctx.font = `${cell.bold ? 'bold ' : ''}12px monospace`;
+          this.ctx.font = `${cell.bold ? 'bold ' : ''}12px ${FONT_FAMILY}`;
           this.ctx.fillStyle = cell.color ?? TOKENS.COLORS.WHITE;
 
           let text = cell.text;
@@ -255,7 +253,7 @@ export class CardBuilder {
     const footerY = this.height - TOKENS.SPACING.FOOTER_H;
     this.ctx.fillStyle = TOKENS.COLORS.FOOTER_BG;
     this.ctx.fillRect(0, footerY, this.width, TOKENS.SPACING.FOOTER_H);
-    this.ctx.font = '10px monospace';
+    this.ctx.font = `10px ${FONT_FAMILY}`;
     this.ctx.fillStyle = TOKENS.COLORS.FOOTER_TEXT;
     this.ctx.textBaseline = 'middle';
     const midY = footerY + TOKENS.SPACING.FOOTER_H / 2;
