@@ -22,6 +22,7 @@ export interface ProcessedItem {
   effectiveBal: number;
   qualifiesForSbb: boolean;
   tier: DebtTier;
+  notifyOnScoreChange: boolean;
 }
 
 export function resolveBalance(

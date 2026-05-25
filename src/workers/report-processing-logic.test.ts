@@ -13,6 +13,7 @@ function makeItem(overrides: Partial<ProcessedItem> & Pick<ProcessedItem, 'citiz
     reportId: 1,
     paymentStatus: PaymentStatus.ON_TIME,
     qualifiesForSbb: false,
+    notifyOnScoreChange: false,
     ...overrides,
   };
 }

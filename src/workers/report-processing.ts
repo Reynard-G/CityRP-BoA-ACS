@@ -137,12 +137,12 @@ async function processMonth(month: string, thresholds: DebtTierThreshold[]): Pro
       effectiveBal,
       qualifiesForSbb: raw.qualifies_for_sbb,
       tier,
+      notifyOnScoreChange: raw.notify_on_score_change,
     });
   }
 
   const surviving = applyTierCap(processedItems);
   const allIds = rawItems.map(r => r.id);
-  const rawById = new Map(rawItems.map(r => [r.id, r]));
 
   const client = await pool.connect();
   try {
@@ -172,7 +172,7 @@ async function processMonth(month: string, thresholds: DebtTierThreshold[]): Pro
         [newScore, item.citizenId],
       );
 
-      if (rawById.get(item.id)?.notify_on_score_change) {
+      if (item.notifyOnScoreChange) {
         await client.query(
           `INSERT INTO pending_notifications (citizen_id, delta, new_score, reason)
            VALUES ($1, $2, $3, $4)`,
