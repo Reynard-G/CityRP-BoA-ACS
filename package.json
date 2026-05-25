@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "build": "tsc --project tsconfig.json",
+    "build": "tsc --project tsconfig.json && cp -r src/assets dist/assets",
     "watch": "tsc --watch --project tsconfig.json",
     "start": "node --import ./alias-register.mjs --env-file-if-exists=.env dist/index.js",
     "dev": "NODE_ENV=development run-p watch start",

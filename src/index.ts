@@ -1,5 +1,7 @@
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { GlobalFonts } from '@napi-rs/canvas';
 import {
   ApplicationCommandRegistries,
   RegisterBehavior,
@@ -10,6 +12,9 @@ import '@sapphire/plugin-subcommands/register';
 import { GatewayIntentBits } from 'discord.js';
 
 import logger from '@/logger.js';
+
+GlobalFonts.loadFontsFromDir(join(dirname(fileURLToPath(import.meta.url)), 'assets', 'fonts'));
+logger.info({ families: GlobalFonts.families.map(f => f.family) }, 'Fonts loaded');
 
 const requiredEnvVars = [
   'DISCORD_TOKEN',
