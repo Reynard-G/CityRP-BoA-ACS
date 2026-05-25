@@ -214,7 +214,7 @@ export async function applyHardInquiry(
 
     await client.query(
       `INSERT INTO score_events (citizen_id, delta, reason, report_id, adjusted_by)
-       VALUES ($1, $2, 'Hard Inquiry', NULL, NULL)`,
+       VALUES ($1, $2, 'Hard inquiry', NULL, NULL)`,
       [citizenId, effectiveDelta],
     );
     await client.query('UPDATE citizens SET current_score = $1 WHERE id = $2', [
