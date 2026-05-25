@@ -5,7 +5,7 @@
   "scripts": {
     "build": "tsc --project tsconfig.json",
     "watch": "tsc --watch --project tsconfig.json",
-    "start": "node --import ./alias-register.mjs --env-file=.env dist/index.js",
+    "start": "node --import ./alias-register.mjs --env-file-if-exists=.env dist/index.js",
     "dev": "NODE_ENV=development run-p watch start",
     "lint": "eslint 'src/**/*.ts'",
     "lint:fix": "eslint 'src/**/*.ts' --fix",
@@ -18,9 +18,8 @@
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
     "clean": "rm -rf dist",
-    "workers:run:inquiry-expiry": "node --import ./alias-register.mjs --env-file=.env dist/workers/inquiry-expiry.js",
-    "workers:run:report-processing": "node --import ./alias-register.mjs --env-file=.env dist/workers/report-processing.js",
-    "workers:run:report-processing-new": "node --import ./alias-register.mjs --env-file=.env dist/workers/report-processing-new.js"
+    "workers:run:inquiry-expiry": "node --import ./alias-register.mjs --env-file-if-exists=.env dist/workers/inquiry-expiry.js",
+    "workers:run:report-processing": "node --import ./alias-register.mjs --env-file-if-exists=.env dist/workers/report-processing.js"
   },
   "dependencies": {
     "@discordjs/builders": "^1.14.1",
