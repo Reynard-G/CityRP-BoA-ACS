@@ -19,7 +19,7 @@ import {
 import { buildHeadUrl, fetchDisplayName } from '@/api/discord.js';
 import { infoEmbed, warningEmbed } from '@/ui/embeds.js';
 import { PermissionError } from '@/utils/errors.js';
-import { SCORE_MAX, SCORE_MIN, clampScore } from '@/utils/scoreTier.js';
+import { SCORE_MAX, SCORE_MIN } from '@/utils/scoreTier.js';
 import { notifyScoreChange } from '@/utils/notifications.js';
 import {
   isGovernor,
@@ -201,13 +201,16 @@ export class ScoreCommand extends Subcommand {
     }
 
     const citizen = await getOrCreateCitizen(targetId, targetUser.username);
-    const oldScore = citizen.currentScore;
 
-    const rawNewScore = oldScore + delta;
-    const clampedScore = clampScore(rawNewScore);
-    const effectiveDelta = clampedScore - oldScore;
+    const { oldScore, newScore, effectiveDelta } = await applyScoreAdjustment(
+      targetId,
+      delta,
+      reason,
+      null,
+      interaction.user.id,
+    );
 
-    if (effectiveDelta === 0 && delta !== 0) {
+    if (effectiveDelta === 0) {
       const boundary = delta > 0 ? SCORE_MAX : SCORE_MIN;
       await interaction.editReply({
         embeds: [
@@ -220,15 +223,6 @@ export class ScoreCommand extends Subcommand {
       return;
     }
 
-    await applyScoreAdjustment(
-      targetId,
-      oldScore,
-      delta,
-      reason,
-      null,
-      interaction.user.id,
-    );
-
     const headUrl = buildHeadUrl(citizen.minecraftUuid);
     const displayName = await fetchDisplayName(interaction, targetId, targetUser.username);
 
@@ -238,10 +232,10 @@ export class ScoreCommand extends Subcommand {
       ign: citizen.minecraftIgn,
       headUrl,
       oldScore,
-      newScore: clampedScore,
+      newScore,
       delta: effectiveDelta,
       reason,
-      clamped: rawNewScore !== clampedScore,
+      clamped: oldScore + delta !== newScore,
     });
     const attachment = new AttachmentBuilder(buffer, { name: 'score-adjust.webp' });
 
@@ -253,7 +247,7 @@ export class ScoreCommand extends Subcommand {
     await interaction.editReply({ files: [attachment] });
 
     if (citizen.notifyOnScoreChange) {
-      await notifyScoreChange(interaction.client, targetId, effectiveDelta, clampedScore, reason);
+      await notifyScoreChange(interaction.client, targetId, effectiveDelta, newScore, reason);
     }
   }
 
@@ -283,12 +277,8 @@ export class ScoreCommand extends Subcommand {
 
     const targetId = targetUser.id;
     const citizen = await getOrCreateCitizen(targetId, targetUser.username);
-    const oldScore = citizen.currentScore;
 
-    const newScore = clampScore(oldScore - 5);
-    const effectiveDelta = newScore - oldScore;
-
-    const { expiresAt } = await applyHardInquiry(targetId, interaction.guildId!, newScore, effectiveDelta);
+    const { expiresAt, oldScore, newScore, effectiveDelta } = await applyHardInquiry(targetId, interaction.guildId!);
 
     if (citizen.notifyOnScoreChange && effectiveDelta !== 0) {
       await notifyScoreChange(

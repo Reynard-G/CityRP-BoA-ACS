@@ -144,17 +144,30 @@ async function withTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promi
   }
 }
 
+type ScoreAdjustmentResult = {
+  oldScore: number;
+  newScore: number;
+  effectiveDelta: number;
+};
+
 export async function applyScoreAdjustment(
   citizenId: string,
-  currentScore: number,
   nominalDelta: number,
   reason: string,
   reportId: number | null,
   adjustedBy: string | null,
-): Promise<void> {
-  const newScore = clampScore(currentScore + nominalDelta);
-  const effectiveDelta = newScore - currentScore;
-  await withTransaction(async client => {
+): Promise<ScoreAdjustmentResult> {
+  return withTransaction(async client => {
+    const { rows: [citizenRow] } = await client.query<{ current_score: number }>(
+      'SELECT current_score FROM citizens WHERE id = $1 FOR UPDATE',
+      [citizenId],
+    );
+    if (!citizenRow) throw new Error(`Citizen ${citizenId} not found during score adjustment`);
+
+    const oldScore = citizenRow.current_score;
+    const newScore = clampScore(oldScore + nominalDelta);
+    const effectiveDelta = newScore - oldScore;
+
     await client.query(
       `INSERT INTO score_events (citizen_id, delta, reason, report_id, adjusted_by)
        VALUES ($1, $2, $3, $4, $5)`,
@@ -164,33 +177,51 @@ export async function applyScoreAdjustment(
       newScore,
       citizenId,
     ]);
+
+    return { oldScore, newScore, effectiveDelta };
   });
 }
+
+type HardInquiryResult = {
+  expiresAt: DateTime;
+  oldScore: number;
+  newScore: number;
+  effectiveDelta: number;
+};
+
+const HARD_INQUIRY_DELTA = -5;
 
 export async function applyHardInquiry(
   citizenId: string,
   guildId: string,
-  newScore: number,
-  delta: number,
-): Promise<{ expiresAt: DateTime }> {
+): Promise<HardInquiryResult> {
   return withTransaction(async client => {
+    const { rows: [citizenRow] } = await client.query<{ current_score: number }>(
+      'SELECT current_score FROM citizens WHERE id = $1 FOR UPDATE',
+      [citizenId],
+    );
+    if (!citizenRow) throw new Error(`Citizen ${citizenId} not found during hard inquiry`);
+
+    const oldScore = citizenRow.current_score;
+    const newScore = clampScore(oldScore + HARD_INQUIRY_DELTA);
+    const effectiveDelta = newScore - oldScore;
+
     const { rows } = await client.query<{ expires_at: Date }>(
       `INSERT INTO hard_inquiries (citizen_id, guild_id) VALUES ($1, $2) RETURNING expires_at`,
       [citizenId, guildId],
     );
-
     const expiresAt = DateTime.fromJSDate(rows[0].expires_at);
 
     await client.query(
       `INSERT INTO score_events (citizen_id, delta, reason, report_id, adjusted_by)
        VALUES ($1, $2, 'Hard Inquiry', NULL, NULL)`,
-      [citizenId, delta],
+      [citizenId, effectiveDelta],
     );
     await client.query('UPDATE citizens SET current_score = $1 WHERE id = $2', [
       newScore,
       citizenId,
     ]);
 
-    return { expiresAt };
+    return { expiresAt, oldScore, newScore, effectiveDelta };
   });
 }
