@@ -114,7 +114,6 @@ export class ReportConfirmButton extends InteractionHandler {
       'Report line item submitted',
     );
 
-    // TODO: look
     const borrower = await interaction.client.users.fetch(tradeline.citizenId);
     const borrowerName = borrower ? `@${borrower.username}` : tradeline.citizenId;
 

@@ -1,10 +1,10 @@
 import pool from '@/db/client.js';
 import logger from '@/logger.js';
+import { clampScore } from '@/utils/scoreTier.js';
 
 type ExpiredInquiryRow = {
   id: number;
   citizen_id: string;
-  citizen_current_score: number;
   citizen_notify: boolean;
 };
 
@@ -15,7 +15,6 @@ async function run(): Promise<void> {
     SELECT
       hi.id,
       hi.citizen_id,
-      c.current_score          AS citizen_current_score,
       c.notify_on_score_change AS citizen_notify
     FROM hard_inquiries hi
     JOIN citizens c ON c.id = hi.citizen_id
@@ -31,20 +30,6 @@ async function run(): Promise<void> {
     try {
       await client.query('BEGIN');
 
-      await client.query(
-        `INSERT INTO score_events (citizen_id, delta, reason)
-         VALUES ($1, $2, 'HARD_INQUIRY_RESTORED')`,
-        [inquiry.citizen_id, INQUIRY_RESTORE_DELTA],
-      );
-
-      const { rows: [updated] } = await client.query<{ current_score: number }>(
-        `UPDATE citizens SET current_score = LEAST(current_score + $1, 850)
-         WHERE id = $2
-         RETURNING current_score`,
-        [INQUIRY_RESTORE_DELTA, inquiry.citizen_id],
-      );
-      const committedScore = updated!.current_score;
-
       const markResult = await client.query(
         `UPDATE hard_inquiries SET restored = TRUE WHERE id = $1 AND restored = FALSE`,
         [inquiry.id],
@@ -56,17 +41,37 @@ async function run(): Promise<void> {
         continue;
       }
 
+      const { rows: [citizenRow] } = await client.query<{ current_score: number }>(
+        'SELECT current_score FROM citizens WHERE id = $1 FOR UPDATE',
+        [inquiry.citizen_id],
+      );
+      if (!citizenRow) throw new Error(`Citizen ${inquiry.citizen_id} not found during inquiry restore`);
+
+      const newScore = clampScore(citizenRow.current_score + INQUIRY_RESTORE_DELTA);
+      const effectiveDelta = newScore - citizenRow.current_score;
+
+      await client.query(
+        `INSERT INTO score_events (citizen_id, delta, reason)
+         VALUES ($1, $2, 'Hard inquiry restored')`,
+        [inquiry.citizen_id, effectiveDelta],
+      );
+
+      await client.query(
+        'UPDATE citizens SET current_score = $1 WHERE id = $2',
+        [newScore, inquiry.citizen_id],
+      );
+
       if (inquiry.citizen_notify) {
         await client.query(
           `INSERT INTO pending_notifications (citizen_id, delta, new_score, reason)
-           VALUES ($1, $2, $3, 'HARD_INQUIRY_RESTORED')`,
-          [inquiry.citizen_id, INQUIRY_RESTORE_DELTA, committedScore],
+           VALUES ($1, $2, $3, 'Hard inquiry restored')`,
+          [inquiry.citizen_id, effectiveDelta, newScore],
         );
       }
 
       await client.query('COMMIT');
       logger.info(
-        { inquiryId: inquiry.id, citizenId: inquiry.citizen_id, newScore: committedScore },
+        { inquiryId: inquiry.id, citizenId: inquiry.citizen_id, newScore },
         'Inquiry restored',
       );
     } catch (err) {
