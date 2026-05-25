@@ -1,0 +1,42 @@
+import { fileURLToPath } from 'node:url';
+
+import {
+  ApplicationCommandRegistries,
+  RegisterBehavior,
+  SapphireClient,
+} from '@sapphire/framework';
+import '@sapphire/plugin-hmr/register';
+import '@sapphire/plugin-subcommands/register';
+import { GatewayIntentBits } from 'discord.js';
+
+import logger from '@/logger.js';
+
+const requiredEnvVars = [
+  'DISCORD_TOKEN',
+  'BOA_GUILD_ID',
+  'BOA_GOVERNOR_ROLE_ID',
+  'BOA_APPROVAL_CHANNEL_ID',
+] as const;
+
+for (const key of requiredEnvVars) {
+  if (!process.env[key]) {
+    throw new Error(`${key} environment variable is required`);
+  }
+}
+
+ApplicationCommandRegistries.setDefaultBehaviorWhenNotIdentical(RegisterBehavior.BulkOverwrite);
+
+const client = new SapphireClient({
+  intents: [GatewayIntentBits.Guilds],
+  baseUserDirectory: fileURLToPath(new URL('.', import.meta.url)),
+  loadDefaultErrorListeners: false,
+  loadSubcommandErrorListeners: false,
+  hmr: { enabled: process.env.NODE_ENV === 'development' },
+});
+
+try {
+  await client.login(process.env.DISCORD_TOKEN);
+} catch (err) {
+  logger.error({ err }, 'Failed to login to Discord');
+  process.exit(1);
+}
