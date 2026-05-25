@@ -44,7 +44,7 @@ export async function renderScoreCheck(
     headUrl: buildHeadUrl(citizen.minecraftUuid),
     score: citizen.currentScore,
     tierLabel: scoreTierLabel(citizen.currentScore),
-    statusLabel: activeDebt ? 'Active Debt' : 'Frozen · No active debt',
+    statusLabel: activeDebt ? 'Active Debt' : 'No active debt',
     inquiryCount,
     notificationsOn,
   });
