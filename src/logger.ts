@@ -32,6 +32,12 @@ if (process.env.LOKI_URL) {
 
 const transport = pino.transport({ targets }) as DestinationStream;
 
-const logger = pino({ level: logLevel }, transport);
+const logger = pino(
+  {
+    level: logLevel,
+    formatters: { level: (label) => ({ level: label }) },
+  },
+  transport,
+);
 
 export default logger;
