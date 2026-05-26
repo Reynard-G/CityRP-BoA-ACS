@@ -1,33 +1,31 @@
-import path from 'path';
 import pino, { type DestinationStream } from 'pino';
 
 const isDev = process.env.NODE_ENV !== 'production';
-const logToFile = process.env.LOG_TO_FILE !== 'false';
-const logDir = process.env.LOG_DIR ?? './logs';
 const logLevel = process.env.LOG_LEVEL ?? 'info';
 
-const targets: pino.TransportTargetOptions[] = [];
+const targets: pino.TransportTargetOptions[] = [
+  {
+    target: isDev ? 'pino-pretty' : 'pino/file',
+    level: logLevel,
+    options: isDev
+      ? { colorize: true, translateTime: 'SYS:standard', ignore: 'pid,hostname' }
+      : { destination: 1 },
+  },
+];
 
-// Always log to stdout
-targets.push({
-  target: isDev ? 'pino-pretty' : 'pino/file',
-  level: logLevel,
-  options: isDev
-    ? { colorize: true, translateTime: 'SYS:standard', ignore: 'pid,hostname' }
-    : { destination: 1 }, // stdout as JSON in production
-});
-
-// Optionally write to rotating log files
-if (logToFile) {
+if (process.env.LOKI_URL) {
   targets.push({
-    target: 'pino-roll',
+    target: 'pino-loki',
     level: logLevel,
     options: {
-      file: path.join(logDir, 'acs-bot.log'),
-      frequency: 'daily', // rotate daily
-      size: '20m', // also rotate if file exceeds 20MB
-      mkdir: true, // create log dir if it doesn't exist
-      dateFormat: 'yyyy-MM-dd',
+      host: process.env.LOKI_URL,
+      labels: {
+        service: 'acs-bot',
+        environment: process.env.NODE_ENV ?? 'production',
+      },
+      propsToLabels: ['component', 'level'],
+      batching: true,
+      interval: 5,
     },
   });
 }
