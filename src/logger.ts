@@ -9,24 +9,25 @@ const stdoutStream: StreamEntry['stream'] = isDev
 
 const streams: StreamEntry[] = [{ level: logLevel, stream: stdoutStream }];
 
-if (process.env.LOKI_URL) {
-  const lokiTransport = pino.transport({
-    target: 'pino-loki',
+if (process.env.OTLP_LOGS_ENDPOINT) {
+  const otlpTransport = pino.transport({
+    target: 'pino-opentelemetry-transport',
     options: {
-      host: process.env.LOKI_URL,
-      labels: {
-        service: 'acs-bot',
-        environment: process.env.NODE_ENV ?? 'production',
+      resourceAttributes: {
+        'service.name': process.env.OTEL_SERVICE_NAME ?? 'acs-bot',
+        'service.namespace': 'acs',
+        'deployment.environment': process.env.NODE_ENV ?? 'production',
       },
-      propsToLabels: ['component', 'level'],
-      batching: true,
-      interval: 5,
+      logRecordProcessorOptions: {
+        recordProcessorType: 'batch',
+        exporterOptions: { protocol: 'http/protobuf' },
+      },
     },
   });
-  lokiTransport.on('error', (err: unknown) => {
-    process.stderr.write(`[pino-loki transport error] ${err instanceof Error ? err.stack : String(err)}\n`);
+  otlpTransport.on('error', (err: unknown) => {
+    process.stderr.write(`[pino-otlp transport error] ${err instanceof Error ? err.stack : String(err)}\n`);
   });
-  streams.push({ level: logLevel, stream: lokiTransport });
+  streams.push({ level: logLevel, stream: otlpTransport });
 }
 
 const logger = pino(
