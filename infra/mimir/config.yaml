@@ -16,6 +16,15 @@ common:
       secret_access_key: ${S3_SECRET_ACCESS_KEY}
       region: ${S3_REGION}
 
+blocks_storage:
+  storage_prefix: blocks
+
+alertmanager_storage:
+  storage_prefix: alertmanager
+
+ruler_storage:
+  storage_prefix: ruler
+
 memberlist:
   cluster_label: mimir
   join_members: []
