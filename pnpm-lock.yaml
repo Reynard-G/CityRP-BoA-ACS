@@ -23,6 +23,9 @@ importers:
       '@sapphire/plugin-subcommands':
         specifier: ^7.0.1
         version: 7.0.1
+      discord-api-types:
+        specifier: ^0.38.44
+        version: 0.38.44
       discord.js:
         specifier: ^14.18.0
         version: 14.26.2
@@ -63,9 +66,6 @@ importers:
       '@vitest/coverage-v8':
         specifier: ^4.1.6
         version: 4.1.6(vitest@4.1.6)
-      discord-api-types:
-        specifier: ^0.38.44
-        version: 0.38.44
       eslint:
         specifier: ^9.23.0
         version: 9.39.4
