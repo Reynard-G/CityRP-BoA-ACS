@@ -1,0 +1,26 @@
+data_dir = "/var/lib/vector"
+
+[sources.app]
+type = "exec"
+mode = "streaming"
+command = ["/usr/bin/mimir", "-config.file=/etc/mimir/config.yaml", "-config.expand-env=true"]
+streaming.respawn_on_exit = false
+
+[sinks.console]
+type = "console"
+inputs = ["app"]
+target = "stdout"
+encoding.codec = "text"
+
+[sinks.alloy]
+type = "opentelemetry"
+inputs = ["app"]
+
+[sinks.alloy.protocol]
+type = "http"
+uri = "${ALLOY_OTLP_URL}/v1/logs"
+encoding.codec = "json"
+framing.method = "newline_delimited"
+
+[sinks.alloy.healthcheck]
+enabled = false
