@@ -10,11 +10,15 @@ const stdoutStream: StreamEntry['stream'] = isDev
 const streams: StreamEntry[] = [{ level: logLevel, stream: stdoutStream }];
 
 if (process.env.OTLP_LOGS_ENDPOINT) {
+  const serviceName = process.env.OTEL_SERVICE_NAME;
+  if (!serviceName) {
+    throw new Error('OTEL_SERVICE_NAME must be set when OTLP_LOGS_ENDPOINT is set');
+  }
   const otlpTransport = pino.transport({
     target: 'pino-opentelemetry-transport',
     options: {
       resourceAttributes: {
-        'service.name': process.env.OTEL_SERVICE_NAME ?? 'acs-bot',
+        'service.name': serviceName,
         'service.namespace': 'acs',
         'deployment.environment': process.env.NODE_ENV ?? 'production',
       },
