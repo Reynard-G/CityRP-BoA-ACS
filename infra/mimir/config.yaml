@@ -18,6 +18,8 @@ common:
 
 blocks_storage:
   storage_prefix: blocks
+  tsdb:
+    dir: /data/tsdb
 
 alertmanager_storage:
   storage_prefix: alertmanager
