@@ -1,4 +1,4 @@
-FROM grafana/mimir:2.15.0
+FROM grafana/mimir:3.0.6
 USER root
 COPY config.yaml /etc/mimir/config.yaml
 EXPOSE 9009 9095

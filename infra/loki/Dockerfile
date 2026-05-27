@@ -1,4 +1,4 @@
-FROM grafana/loki:3.4.3
+FROM grafana/loki:3.7.2
 USER root
 COPY config.yaml /etc/loki/config.yaml
 EXPOSE 3100
