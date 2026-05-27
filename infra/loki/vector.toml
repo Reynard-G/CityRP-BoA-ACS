@@ -21,4 +21,6 @@ type = "http"
 uri = "${ALLOY_OTLP_URL}/v1/logs"
 encoding.codec = "json"
 framing.method = "newline_delimited"
-healthcheck.enabled = false
+
+[sinks.alloy.healthcheck]
+enabled = false
