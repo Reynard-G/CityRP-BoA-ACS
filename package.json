@@ -24,9 +24,6 @@
   "dependencies": {
     "@discordjs/builders": "^1.14.1",
     "@napi-rs/canvas": "^0.1.97",
-    "@opentelemetry/api-logs": "^0.218.0",
-    "@opentelemetry/exporter-logs-otlp-http": "^0.218.0",
-    "@opentelemetry/sdk-logs": "^0.218.0",
     "@sapphire/framework": "^5.5.0",
     "@sapphire/plugin-hmr": "^3.0.2",
     "@sapphire/plugin-subcommands": "^7.0.1",
