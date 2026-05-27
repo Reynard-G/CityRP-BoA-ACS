@@ -1,0 +1,15 @@
+.git
+.gitignore
+.github
+.vscode
+.idea
+.env
+.env.*
+!.env.example
+node_modules
+dist
+infra
+*.pdf
+*.md
+.DS_Store
+*.swp
