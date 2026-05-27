@@ -2,13 +2,16 @@ import { createCanvas, loadImage } from '@napi-rs/canvas';
 import type { Canvas, Image, SKRSContext2D } from '@napi-rs/canvas';
 import { readFileSync } from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'node:url';
 
 import logger from '@/logger.js';
 import { loadImageCached } from '@/api/imageCache.js';
 
 const FONT_FAMILY = 'monospace';
 
-export const BOA_LOGO_BUFFER = readFileSync(path.join(process.cwd(), 'src/assets/boa-logo.png'));
+export const BOA_LOGO_BUFFER = readFileSync(
+  path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'boa-logo.png'),
+);
 
 let _logoImage: Image | null = null;
 async function getLogoImage(): Promise<Image> {
