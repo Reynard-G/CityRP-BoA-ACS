@@ -11,6 +11,7 @@ import {
 } from '@/db/queries/scores.js';
 import { renderScoreHistoryPage } from '@/ui/views/scoreHistory.js';
 import { renderScoreCheck } from '@/ui/views/scoreCheck.js';
+import { hardInquiriesTotal } from '@/metrics.js';
 import logger from '@/logger.js';
 import {
   buildScoreAdjustCard,
@@ -279,6 +280,8 @@ export class ScoreCommand extends Subcommand {
     const citizen = await getOrCreateCitizen(targetId, targetUser.username);
 
     const { expiresAt, oldScore, newScore, effectiveDelta } = await applyHardInquiry(targetId, interaction.guildId!);
+
+    hardInquiriesTotal.inc();
 
     if (citizen.notifyOnScoreChange && effectiveDelta !== 0) {
       await notifyScoreChange(

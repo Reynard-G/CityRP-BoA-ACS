@@ -12,6 +12,7 @@ import '@sapphire/plugin-subcommands/register';
 import { GatewayIntentBits } from 'discord.js';
 
 import logger from '@/logger.js';
+import { startMetricsServer } from '@/metrics.js';
 
 GlobalFonts.loadFontsFromDir(join(dirname(fileURLToPath(import.meta.url)), 'assets', 'fonts'));
 logger.info({ families: GlobalFonts.families.map(f => f.family) }, 'Fonts loaded');
@@ -28,6 +29,8 @@ for (const key of requiredEnvVars) {
     throw new Error(`${key} environment variable is required`);
   }
 }
+
+startMetricsServer(Number(process.env.METRICS_PORT ?? '9091'));
 
 ApplicationCommandRegistries.setDefaultBehaviorWhenNotIdentical(RegisterBehavior.BulkOverwrite);
 

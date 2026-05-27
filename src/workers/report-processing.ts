@@ -1,10 +1,13 @@
 import pool from '@/db/client.js';
 import logger from '@/logger.js';
+import { errorsTotal, reportProcessingRuns, scoreEventsTotal } from '@/metrics.js';
 import { DebtTier, PaymentStatus } from '@/types/index.js';
 import { formatPaymentStatus } from '@/utils/formatters.js';
 import { clampScore } from '@/utils/scoreTier.js';
 
 import { applyTierCap, calculateDelta, deriveTier, DebtTierThreshold, ProcessedItem, resolveBalance } from './report-processing-logic.js';
+
+const log = logger.child({ component: 'report-processing' });
 
 // ---------------------------------------------------------------------------
 // Row types returned by pg queries
@@ -114,7 +117,7 @@ async function acquireWorkerLock(): Promise<boolean> {
 async function processMonth(month: string, thresholds: DebtTierThreshold[]): Promise<void> {
   const rawItems = await fetchLineItemsForMonth(month);
   if (rawItems.length === 0) {
-    logger.info({ month }, 'No unprocessed items for month');
+    log.info({ month }, 'No unprocessed items for month');
     return;
   }
 
@@ -144,6 +147,8 @@ async function processMonth(month: string, thresholds: DebtTierThreshold[]): Pro
   const surviving = applyTierCap(processedItems);
   const allIds = rawItems.map(r => r.id);
 
+  const scoredLabels: Array<{ payment_status: PaymentStatus; tier: DebtTier }> = [];
+
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -167,6 +172,8 @@ async function processMonth(month: string, thresholds: DebtTierThreshold[]): Pro
         [item.citizenId, effectiveDelta, reason, item.reportId],
       );
 
+      scoredLabels.push({ payment_status: item.paymentStatus, tier: item.tier });
+
       await client.query(
         'UPDATE citizens SET current_score = $1 WHERE id = $2',
         [newScore, item.citizenId],
@@ -188,13 +195,18 @@ async function processMonth(month: string, thresholds: DebtTierThreshold[]): Pro
     );
 
     await client.query('COMMIT');
-    logger.info(
+
+    for (const labels of scoredLabels) {
+      scoreEventsTotal.inc(labels);
+    }
+
+    log.info(
       { month, total: rawItems.length, scored: surviving.length, capped: rawItems.length - surviving.length },
       'Month processed successfully',
     );
   } catch (err) {
     await client.query('ROLLBACK');
-    logger.error({ month, err }, 'Failed to process month, transaction rolled back');
+    log.error({ month, err }, 'Failed to process month, transaction rolled back');
     throw err;
   } finally {
     client.release();
@@ -204,12 +216,12 @@ async function processMonth(month: string, thresholds: DebtTierThreshold[]): Pro
 async function run(): Promise<void> {
   const locked = await acquireWorkerLock();
   if (!locked) {
-    logger.warn('Another report processing worker is already running, exiting');
+    log.warn('Another report processing worker is already running, exiting');
     return;
   }
 
   const months = await fetchPastMonths();
-  logger.info({ count: months.length }, 'Report processing worker started');
+  log.info({ count: months.length }, 'Report processing worker started');
 
   if (months.length > 0) {
     const thresholds = await fetchThresholds();
@@ -218,11 +230,16 @@ async function run(): Promise<void> {
     }
   }
 
-  logger.info({ count: months.length }, 'Report processing worker complete');
+  log.info({ count: months.length }, 'Report processing worker complete');
 }
 
 try {
   await run();
+  reportProcessingRuns.inc({ status: 'success' });
+} catch (err) {
+  reportProcessingRuns.inc({ status: 'failure' });
+  errorsTotal.inc({ component: 'report-processing' });
+  throw err;
 } finally {
   await pool.end();
 }

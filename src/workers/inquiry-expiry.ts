@@ -1,6 +1,9 @@
 import pool from '@/db/client.js';
 import logger from '@/logger.js';
+import { errorsTotal } from '@/metrics.js';
 import { clampScore } from '@/utils/scoreTier.js';
+
+const log = logger.child({ component: 'inquiry-expiry' });
 
 type ExpiredInquiryRow = {
   id: number;
@@ -22,7 +25,7 @@ async function run(): Promise<void> {
   `);
 
   const expired = result.rows;
-  logger.info({ count: expired.length }, 'Processing expired hard inquiries');
+  log.info({ count: expired.length }, 'Processing expired hard inquiries');
 
   for (const inquiry of expired) {
     const client = await pool.connect();
@@ -37,7 +40,7 @@ async function run(): Promise<void> {
 
       if (markResult.rowCount === 0) {
         await client.query('ROLLBACK');
-        logger.info({ inquiryId: inquiry.id }, 'Inquiry already restored by another process, skipping');
+        log.info({ inquiryId: inquiry.id }, 'Inquiry already restored by another process, skipping');
         continue;
       }
 
@@ -70,13 +73,13 @@ async function run(): Promise<void> {
       }
 
       await client.query('COMMIT');
-      logger.info(
+      log.info(
         { inquiryId: inquiry.id, citizenId: inquiry.citizen_id, newScore },
         'Inquiry restored',
       );
     } catch (err) {
       await client.query('ROLLBACK');
-      logger.error(
+      log.error(
         { inquiryId: inquiry.id, citizenId: inquiry.citizen_id, err },
         'Failed to restore inquiry, rolled back',
       );
@@ -85,11 +88,14 @@ async function run(): Promise<void> {
     }
   }
 
-  logger.info({ count: expired.length }, 'Inquiry expiry run complete');
+  log.info({ count: expired.length }, 'Inquiry expiry run complete');
 }
 
 try {
   await run();
+} catch (err) {
+  errorsTotal.inc({ component: 'inquiry-expiry' });
+  throw err;
 } finally {
   await pool.end();
 }
