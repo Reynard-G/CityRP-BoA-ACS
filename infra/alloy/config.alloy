@@ -1,0 +1,14 @@
+prometheus.scrape "acs_bot" {
+  targets = [{
+    __address__ = env("BOT_METRICS_ADDR"),
+  }]
+  forward_to      = [prometheus.remote_write.mimir.receiver]
+  scrape_interval = "30s"
+  metrics_path    = "/metrics"
+}
+
+prometheus.remote_write "mimir" {
+  endpoint {
+    url = env("MIMIR_REMOTE_WRITE_URL")
+  }
+}
