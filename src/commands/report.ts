@@ -161,7 +161,7 @@ export class ReportCommand extends Subcommand {
   public async chatInputView(interaction: Subcommand.ChatInputCommandInteraction): Promise<void> {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-    const month = interaction.options.getString('month') ?? DateTime.now().toFormat('yyyy-MM');
+    const month = interaction.options.getString('month') ?? DateTime.utc().toFormat('yyyy-MM');
 
     // Validate month format
     if (!/^\d{4}-\d{2}$/.test(month)) {

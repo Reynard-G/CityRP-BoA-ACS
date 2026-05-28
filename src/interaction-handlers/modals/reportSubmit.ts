@@ -39,7 +39,7 @@ export function buildReportModal(
         return new StringSelectMenuOptionBuilder()
           .setLabel(label.slice(0, 100))
           .setValue(String(t.id))
-          .setDescription(`Tradeline #${t.id} · opened ${t.openedAt.toFormat('yyyy-MM-dd')}`)
+          .setDescription(`Tradeline #${t.id} · opened ${t.openedAt.toUTC().toFormat('yyyy-MM-dd')}`)
           .setDefault(initialValues?.tradelineId === t.id);
       }),
     );
@@ -132,7 +132,7 @@ export class ReportSubmitModal extends InteractionHandler {
 
     const guildId = interaction.guildId!;
     const userId = interaction.user.id;
-    const month = DateTime.now().toFormat('yyyy-MM');
+    const month = DateTime.utc().toFormat('yyyy-MM');
 
     logger.debug({ guildId, userId, month }, 'Report modal submitted');
 
