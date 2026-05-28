@@ -1,5 +1,3 @@
-import { once } from 'node:events';
-
 import pino, { type Level, type StreamEntry } from 'pino';
 
 const isDev = process.env.NODE_ENV !== 'production';
@@ -30,7 +28,14 @@ if (otlpEndpoint) {
       },
       logRecordProcessorOptions: {
         recordProcessorType: 'batch',
-        exporterOptions: { protocol: 'http/protobuf' },
+        exporterOptions: {
+          protocol: 'http/protobuf',
+          // Disable HTTP keep-alive so the exporter's socket closes after each
+          // batch. A kept-alive socket lives in the transport's worker thread and
+          // prevents it from exiting on shutdown, forcing thread-stream's end() to
+          // wait its full 10s flush timeout before force-closing.
+          protobufExporterOptions: { httpAgentOptions: { keepAlive: false } },
+        },
       },
     },
   });
@@ -50,18 +55,26 @@ const logger = pino(
 // Ends the OTLP transport stream so its worker shuts down the OpenTelemetry
 // LoggerProvider, which force-flushes the BatchLogRecordProcessor. Without this
 // the last batch (up to ~5s of records) is dropped when a short-lived process
-// exits. The timeout guards against a hung export keeping the process alive.
+// exits.
+//
+// The fallback timer must NOT be unref'd. When the OTLP endpoint is reachable
+// the worker keeps a keep-alive socket open and does not emit 'close' before the
+// main event loop drains. A ref'd timer holds the loop open until the worker
+// finishes exporting (then 'close' fires and we resolve early); an unref'd timer
+// instead lets the loop empty with this await still pending, so the process exits
+// with code 13 (unsettled top-level await) and Railway marks the cron crashed.
 export async function shutdownLogger(timeoutMs = 5000): Promise<void> {
   if (!otlpTransport) return;
   const transport = otlpTransport;
   otlpTransport = undefined;
-  transport.end();
-  await Promise.race([
-    once(transport, 'close'),
-    new Promise<void>((resolve) => {
-      setTimeout(resolve, timeoutMs).unref();
-    }),
-  ]);
+  await new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, timeoutMs);
+    transport.once('close', () => {
+      clearTimeout(timer);
+      resolve();
+    });
+    transport.end();
+  });
 }
 
 export default logger;
