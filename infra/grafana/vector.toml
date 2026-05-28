@@ -12,15 +12,10 @@ inputs = ["app"]
 target = "stdout"
 encoding.codec = "text"
 
-[sinks.alloy]
-type = "opentelemetry"
+[sinks.loki]
+type = "loki"
 inputs = ["app"]
-
-[sinks.alloy.protocol]
-type = "http"
-uri = "${ALLOY_OTLP_URL}/v1/logs"
-encoding.codec = "json"
-framing.method = "newline_delimited"
-
-[sinks.alloy.healthcheck]
-enabled = false
+endpoint = "http://loki.railway.internal:3100"
+encoding.codec = "text"
+labels.service_name = "grafana"
+healthcheck.enabled = false
