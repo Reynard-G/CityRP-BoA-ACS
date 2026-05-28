@@ -328,7 +328,6 @@ export class BankCommand extends Subcommand {
       await interaction.editReply({
         embeds: [warningEmbed('Not Registered', 'This server is not registered as a bank.')],
       });
-      logger.debug({ command: 'bank info', guildId });
       return;
     }
 
@@ -346,7 +345,5 @@ export class BankCommand extends Subcommand {
     const attachment = new AttachmentBuilder(buffer, { name: 'bank-info.webp' });
 
     await interaction.editReply({ files: [attachment] });
-
-    logger.debug({ command: 'bank info', guildId });
   }
 }

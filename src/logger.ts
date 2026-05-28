@@ -43,7 +43,6 @@ if (otlpEndpoint) {
 const logger = pino(
   {
     level: logLevel,
-    formatters: { level: (label) => ({ level: label }) },
   },
   pino.multistream(streams),
 );

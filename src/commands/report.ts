@@ -155,11 +155,6 @@ export class ReportCommand extends Subcommand {
       return;
     }
 
-    logger.debug(
-      { command: 'report submit', userId: interaction.user.id, guildId },
-      'Opening report submit modal',
-    );
-
     await interaction.showModal(buildReportModal(openTradelines));
   }
 
@@ -249,11 +244,6 @@ export class ReportCommand extends Subcommand {
     const attachment = new AttachmentBuilder(buffer, { name: 'report.webp' });
 
     await interaction.editReply({ files: [attachment] });
-
-    logger.debug(
-      { command: 'report view', userId: interaction.user.id, guildId, month },
-      'Report view executed',
-    );
   }
 
   public async chatInputLoanOpen(
@@ -380,10 +370,5 @@ export class ReportCommand extends Subcommand {
     const embed = pendingEmbed('Open Tradelines').setDescription(lines.join('\n'));
 
     await interaction.editReply({ embeds: [embed] });
-
-    logger.debug(
-      { command: 'report loan list', userId: interaction.user.id, guildId, count: tradelines.length },
-      'Tradelines listed',
-    );
   }
 }

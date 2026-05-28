@@ -43,7 +43,7 @@ export async function notifyGuildInSystemChannel(
     if (guild.systemChannel) {
       await guild.systemChannel.send(options);
     }
-  } catch {
-    logger.debug({ guildId }, 'Could not notify guild, silent fail');
+  } catch (err) {
+    logger.warn({ err, guildId }, 'Could not notify guild in system channel');
   }
 }

@@ -130,16 +130,6 @@ export class ScoreCommand extends Subcommand {
 
     const citizen = await getOrCreateCitizen(targetId, targetUser.username);
 
-    logger.debug(
-      {
-        command: 'score check',
-        userId: interaction.user.id,
-        targetId,
-        guildId: interaction.guildId,
-      },
-      'Score check executed',
-    );
-
     await renderScoreCheck(interaction, citizen, citizen.notifyOnScoreChange);
   }
 
@@ -162,16 +152,6 @@ export class ScoreCommand extends Subcommand {
     if (!isSelf && !isGovernor(interaction)) {
       throw new PermissionError("Only BoA Governors can view another user's score history.");
     }
-
-    logger.debug(
-      {
-        command: 'score history',
-        userId: interaction.user.id,
-        targetId,
-        guildId: interaction.guildId,
-      },
-      'Score history executed',
-    );
 
     await renderScoreHistoryPage(interaction, targetId, 0, targetUser.username);
   }
