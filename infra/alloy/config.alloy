@@ -21,6 +21,15 @@ otelcol.receiver.otlp "apps" {
     endpoint = "0.0.0.0:4317"
   }
   output {
+    logs = [otelcol.processor.memory_limiter.default.input]
+  }
+}
+
+otelcol.processor.memory_limiter "default" {
+  check_interval         = "1s"
+  limit_percentage       = 80
+  spike_limit_percentage = 25
+  output {
     logs = [otelcol.processor.batch.default.input]
   }
 }
