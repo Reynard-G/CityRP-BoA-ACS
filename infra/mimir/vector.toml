@@ -3,7 +3,7 @@ data_dir = "/var/lib/vector"
 [sources.app]
 type = "exec"
 mode = "streaming"
-command = ["/usr/bin/mimir", "-config.file=/etc/mimir/config.yaml", "-config.expand-env=true"]
+command = ["/bin/mimir", "-config.file=/etc/mimir/config.yaml", "-config.expand-env=true"]
 streaming.respawn_on_exit = false
 
 [sinks.console]
