@@ -27,7 +27,8 @@ RUN pnpm install --frozen-lockfile --prod
 
 FROM node:${NODE_VERSION} AS runtime
 WORKDIR /app
-ENV NODE_ENV=production
+ENV NODE_ENV=production \
+    TZ=UTC
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build    /app/dist         ./dist
 COPY package.json alias-register.mjs alias-loader.mjs ./
