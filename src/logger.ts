@@ -1,3 +1,5 @@
+import { once } from 'node:events';
+
 import pino, { type Level, type StreamEntry } from 'pino';
 
 const isDev = process.env.NODE_ENV !== 'production';
@@ -9,12 +11,16 @@ const stdoutStream: StreamEntry['stream'] = isDev
 
 const streams: StreamEntry[] = [{ level: logLevel, stream: stdoutStream }];
 
-if (process.env.OTLP_LOGS_ENDPOINT) {
+const otlpEndpoint = process.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT ?? process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+
+let otlpTransport: ReturnType<typeof pino.transport> | undefined;
+
+if (otlpEndpoint) {
   const serviceName = process.env.OTEL_SERVICE_NAME;
   if (!serviceName) {
-    throw new Error('OTEL_SERVICE_NAME must be set when OTLP_LOGS_ENDPOINT is set');
+    throw new Error('OTEL_SERVICE_NAME must be set when an OTLP logs endpoint is configured');
   }
-  const otlpTransport = pino.transport({
+  otlpTransport = pino.transport({
     target: 'pino-opentelemetry-transport',
     options: {
       resourceAttributes: {
@@ -41,5 +47,22 @@ const logger = pino(
   },
   pino.multistream(streams),
 );
+
+// Ends the OTLP transport stream so its worker shuts down the OpenTelemetry
+// LoggerProvider, which force-flushes the BatchLogRecordProcessor. Without this
+// the last batch (up to ~5s of records) is dropped when a short-lived process
+// exits. The timeout guards against a hung export keeping the process alive.
+export async function shutdownLogger(timeoutMs = 5000): Promise<void> {
+  if (!otlpTransport) return;
+  const transport = otlpTransport;
+  otlpTransport = undefined;
+  transport.end();
+  await Promise.race([
+    once(transport, 'close'),
+    new Promise<void>((resolve) => {
+      setTimeout(resolve, timeoutMs).unref();
+    }),
+  ]);
+}
 
 export default logger;

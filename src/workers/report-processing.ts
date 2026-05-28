@@ -1,5 +1,5 @@
 import pool from '@/db/client.js';
-import logger from '@/logger.js';
+import logger, { shutdownLogger } from '@/logger.js';
 import { errorsTotal, reportProcessingRuns, scoreEventsTotal } from '@/metrics.js';
 import { DebtTier, PaymentStatus } from '@/types/index.js';
 import { formatPaymentStatus } from '@/utils/formatters.js';
@@ -242,4 +242,5 @@ try {
   throw err;
 } finally {
   await pool.end();
+  await shutdownLogger();
 }

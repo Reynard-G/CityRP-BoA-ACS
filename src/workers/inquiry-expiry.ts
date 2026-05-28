@@ -1,5 +1,5 @@
 import pool from '@/db/client.js';
-import logger from '@/logger.js';
+import logger, { shutdownLogger } from '@/logger.js';
 import { errorsTotal } from '@/metrics.js';
 import { clampScore } from '@/utils/scoreTier.js';
 
@@ -98,4 +98,5 @@ try {
   throw err;
 } finally {
   await pool.end();
+  await shutdownLogger();
 }

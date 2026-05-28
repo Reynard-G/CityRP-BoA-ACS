@@ -11,7 +11,7 @@ import '@sapphire/plugin-hmr/register';
 import '@sapphire/plugin-subcommands/register';
 import { GatewayIntentBits } from 'discord.js';
 
-import logger from '@/logger.js';
+import logger, { shutdownLogger } from '@/logger.js';
 import { startMetricsServer } from '@/metrics.js';
 
 GlobalFonts.loadFontsFromDir(join(dirname(fileURLToPath(import.meta.url)), 'assets', 'fonts'));
@@ -42,9 +42,26 @@ const client = new SapphireClient({
   hmr: { enabled: process.env.NODE_ENV === 'development' },
 });
 
+let shuttingDown = false;
+async function shutdown(signal: NodeJS.Signals): Promise<void> {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  logger.info({ signal }, 'Received shutdown signal, draining');
+  try {
+    await client.destroy();
+  } catch (err) {
+    logger.error({ err }, 'Error destroying Discord client during shutdown');
+  }
+  await shutdownLogger();
+  process.exit(0);
+}
+process.once('SIGTERM', shutdown);
+process.once('SIGINT', shutdown);
+
 try {
   await client.login(process.env.DISCORD_TOKEN);
 } catch (err) {
   logger.error({ err }, 'Failed to login to Discord');
+  await shutdownLogger();
   process.exit(1);
 }
