@@ -1,0 +1,391 @@
+{
+  "uid": "boa-postgres-overview",
+  "title": "PostgreSQL Instance Overview",
+  "tags": ["postgres-integration"],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "editable": true,
+  "graphTooltip": 0,
+  "refresh": "30s",
+  "time": { "from": "now-30m", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "type": "datasource",
+        "label": "Data source",
+        "query": "prometheus",
+        "current": {},
+        "hide": 0,
+        "refresh": 1,
+        "regex": ""
+      },
+      {
+        "name": "job",
+        "type": "query",
+        "label": "Job",
+        "datasource": { "type": "prometheus", "uid": "${datasource}" },
+        "definition": "label_values(pg_up, job)",
+        "query": { "query": "label_values(pg_up, job)", "refId": "job" },
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".+",
+        "current": { "text": "All", "value": "$__all" },
+        "refresh": 2,
+        "sort": 1
+      },
+      {
+        "name": "instance",
+        "type": "query",
+        "label": "Instance",
+        "datasource": { "type": "prometheus", "uid": "${datasource}" },
+        "definition": "label_values(pg_up{job=~\"$job\"}, instance)",
+        "query": { "query": "label_values(pg_up{job=~\"$job\"}, instance)", "refId": "instance" },
+        "multi": false,
+        "includeAll": false,
+        "current": {},
+        "refresh": 2,
+        "sort": 1
+      },
+      {
+        "name": "settingsFilter",
+        "type": "textbox",
+        "label": "Settings Filter (regex)",
+        "query": "",
+        "current": { "text": "", "value": "" }
+      }
+    ]
+  },
+  "panels": [
+    { "id": 1, "type": "row", "title": "Health", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 } },
+
+    {
+      "id": 2, "type": "stat", "title": "PostgreSQL status",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 4, "w": 4, "x": 0, "y": 1 },
+      "fieldConfig": { "defaults": {
+        "mappings": [
+          { "type": "value", "options": { "0": { "text": "DOWN", "color": "red", "index": 0 } } },
+          { "type": "value", "options": { "1": { "text": "UP", "color": "green", "index": 1 } } }
+        ],
+        "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 1 } ] }
+      }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [ { "refId": "A", "expr": "max(pg_up{job=~\"$job\", instance=~\"$instance\"})" } ]
+    },
+    {
+      "id": 3, "type": "stat", "title": "Uptime",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 4, "w": 4, "x": 4, "y": 1 },
+      "fieldConfig": { "defaults": { "unit": "s", "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "yellow", "value": 300 }, { "color": "green", "value": 3600 } ] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [ { "refId": "A", "expr": "time() - max(pg_postmaster_start_time_seconds{job=~\"$job\", instance=~\"$instance\"})" } ]
+    },
+    {
+      "id": 4, "type": "stat", "title": "Connection utilization",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 4, "w": 4, "x": 8, "y": 1 },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 0.7 }, { "color": "orange", "value": 0.85 }, { "color": "red", "value": 0.95 } ] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [ { "refId": "A", "expr": "sum(pg_stat_activity_count{job=~\"$job\", instance=~\"$instance\"}) / max(pg_settings_max_connections{job=~\"$job\", instance=~\"$instance\"})" } ]
+    },
+    {
+      "id": 5, "type": "stat", "title": "Cache hit ratio",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 4, "w": 4, "x": 12, "y": 1 },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "orange", "value": 0.8 }, { "color": "yellow", "value": 0.9 }, { "color": "green", "value": 0.95 } ] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [ { "refId": "A", "expr": "sum(pg_stat_database_blks_hit{job=~\"$job\", instance=~\"$instance\"}) / (sum(pg_stat_database_blks_hit{job=~\"$job\", instance=~\"$instance\"}) + sum(pg_stat_database_blks_read{job=~\"$job\", instance=~\"$instance\"}))" } ]
+    },
+    {
+      "id": 6, "type": "stat", "title": "Deadlocks",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 4, "w": 4, "x": 16, "y": 1 },
+      "fieldConfig": { "defaults": { "unit": "short", "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 1 } ] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [ { "refId": "A", "expr": "sum(rate(pg_stat_database_deadlocks{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]))" } ]
+    },
+    {
+      "id": 7, "type": "stat", "title": "Database size",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 4, "w": 4, "x": 20, "y": 1 },
+      "fieldConfig": { "defaults": { "unit": "bytes", "color": { "mode": "fixed", "fixedColor": "text" } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [ { "refId": "A", "expr": "sum(pg_database_size_bytes{job=~\"$job\", instance=~\"$instance\"})" } ]
+    },
+    {
+      "id": 8, "type": "gauge", "title": "Connection utilization",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 6, "w": 12, "x": 0, "y": 5 },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1, "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 0.7 }, { "color": "orange", "value": 0.85 }, { "color": "red", "value": 0.95 } ] } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "showThresholdMarkers": true },
+      "targets": [ { "refId": "A", "expr": "sum(pg_stat_activity_count{job=~\"$job\", instance=~\"$instance\"}) / max(pg_settings_max_connections{job=~\"$job\", instance=~\"$instance\"})" } ]
+    },
+    {
+      "id": 9, "type": "gauge", "title": "Cache hit ratio",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 5 },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1, "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "orange", "value": 0.8 }, { "color": "yellow", "value": 0.9 }, { "color": "green", "value": 0.95 } ] } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "showThresholdMarkers": true },
+      "targets": [ { "refId": "A", "expr": "sum(pg_stat_database_blks_hit{job=~\"$job\", instance=~\"$instance\"}) / (sum(pg_stat_database_blks_hit{job=~\"$job\", instance=~\"$instance\"}) + sum(pg_stat_database_blks_read{job=~\"$job\", instance=~\"$instance\"}))" } ]
+    },
+
+    { "id": 10, "type": "row", "title": "Active problems", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 11 } },
+
+    {
+      "id": 11, "type": "stat", "title": "Long-running queries",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 12 },
+      "fieldConfig": { "defaults": { "unit": "short", "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 1 }, { "color": "red", "value": 3 } ] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [ { "refId": "A", "expr": "sum(pg_long_running_transactions{job=~\"$job\", instance=~\"$instance\"})" } ]
+    },
+    {
+      "id": 12, "type": "stat", "title": "Blocked queries",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 12 },
+      "fieldConfig": { "defaults": { "unit": "short", "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 1 }, { "color": "red", "value": 5 } ] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [ { "refId": "A", "expr": "sum(pg_locks_count{job=~\"$job\", instance=~\"$instance\", mode=\"exclusivelock\"})" } ]
+    },
+    {
+      "id": 13, "type": "stat", "title": "Idle in transaction",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 12 },
+      "fieldConfig": { "defaults": { "unit": "short", "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 5 }, { "color": "red", "value": 20 } ] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [ { "refId": "A", "expr": "sum(pg_stat_activity_count{job=~\"$job\", instance=~\"$instance\", state=\"idle in transaction\"})" } ]
+    },
+    {
+      "id": 14, "type": "stat", "title": "Exporter errors",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 12 },
+      "fieldConfig": { "defaults": { "unit": "short", "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 1 } ] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [ { "refId": "A", "expr": "sum(pg_exporter_last_scrape_error{job=~\"$job\", instance=~\"$instance\"})" } ]
+    },
+    {
+      "id": 15, "type": "stat", "title": "I/O pressure (maxwritten clean)",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 16 },
+      "fieldConfig": { "defaults": { "unit": "short", "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 0.01 }, { "color": "red", "value": 0.1 } ] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [ { "refId": "A", "expr": "sum(rate(pg_stat_bgwriter_maxwritten_clean_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]))" } ]
+    },
+    {
+      "id": 16, "type": "gauge", "title": "Lock utilization",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 6, "w": 8, "x": 8, "y": 16 },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1, "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 0.05 }, { "color": "orange", "value": 0.1 }, { "color": "red", "value": 0.2 } ] } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "showThresholdMarkers": true },
+      "targets": [ { "refId": "A", "expr": "sum(pg_locks_count{job=~\"$job\", instance=~\"$instance\"}) / (max(pg_settings_max_locks_per_transaction{job=~\"$job\", instance=~\"$instance\"}) * max(pg_settings_max_connections{job=~\"$job\", instance=~\"$instance\"}))" } ]
+    },
+    {
+      "id": 17, "type": "timeseries", "title": "Conflicts & Deadlocks",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 16 },
+      "fieldConfig": { "defaults": { "unit": "short", "color": { "mode": "palette-classic" }, "custom": { "fillOpacity": 30, "gradientMode": "opacity", "lineInterpolation": "smooth", "lineWidth": 2, "showPoints": "never" } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi", "sort": "desc" } },
+      "targets": [
+        { "refId": "A", "legendFormat": "Deadlocks", "expr": "sum(rate(pg_stat_database_deadlocks{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]))" },
+        { "refId": "B", "legendFormat": "Conflicts", "expr": "sum(pg_stat_database_conflicts{job=~\"$job\", instance=~\"$instance\"})" }
+      ]
+    },
+
+    { "id": 18, "type": "row", "title": "Performance trends", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 22 } },
+
+    {
+      "id": 19, "type": "timeseries", "title": "Transactions per second",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 23 },
+      "fieldConfig": { "defaults": { "unit": "ops", "color": { "mode": "palette-classic" }, "custom": { "fillOpacity": 30, "gradientMode": "opacity", "lineInterpolation": "smooth", "lineWidth": 2, "showPoints": "never" } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi", "sort": "desc" } },
+      "targets": [ { "refId": "A", "legendFormat": "TPS", "expr": "sum(rate(pg_stat_database_xact_commit{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]) + rate(pg_stat_database_xact_rollback{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]))" } ]
+    },
+    {
+      "id": 20, "type": "timeseries", "title": "Connection utilization",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 23 },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "color": { "mode": "palette-classic" }, "custom": { "fillOpacity": 30, "gradientMode": "opacity", "lineInterpolation": "smooth", "lineWidth": 2, "showPoints": "never" } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi", "sort": "desc" } },
+      "targets": [ { "refId": "A", "legendFormat": "Utilization", "expr": "sum(pg_stat_activity_count{job=~\"$job\", instance=~\"$instance\"}) / max(pg_settings_max_connections{job=~\"$job\", instance=~\"$instance\"})" } ]
+    },
+    {
+      "id": 21, "type": "timeseries", "title": "Read / Write over time",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 31 },
+      "fieldConfig": { "defaults": { "unit": "ops", "color": { "mode": "palette-classic" }, "custom": { "fillOpacity": 30, "gradientMode": "opacity", "lineInterpolation": "smooth", "lineWidth": 2, "showPoints": "never" } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "table", "placement": "right", "calcs": ["lastNotNull", "min", "max", "mean"] }, "tooltip": { "mode": "multi", "sort": "desc" } },
+      "targets": [
+        { "refId": "A", "legendFormat": "Fetched", "expr": "sum(rate(pg_stat_database_tup_fetched{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]))" },
+        { "refId": "B", "legendFormat": "Inserted", "expr": "sum(rate(pg_stat_database_tup_inserted{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]))" },
+        { "refId": "C", "legendFormat": "Updated", "expr": "sum(rate(pg_stat_database_tup_updated{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]))" },
+        { "refId": "D", "legendFormat": "Deleted", "expr": "sum(rate(pg_stat_database_tup_deleted{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]))" }
+      ]
+    },
+    {
+      "id": 22, "type": "timeseries", "title": "Cache hit ratio",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 31 },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "color": { "mode": "palette-classic" }, "custom": { "fillOpacity": 30, "gradientMode": "opacity", "lineInterpolation": "smooth", "lineWidth": 2, "showPoints": "never" } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi", "sort": "desc" } },
+      "targets": [ { "refId": "A", "legendFormat": "Hit ratio", "expr": "sum(pg_stat_database_blks_hit{job=~\"$job\", instance=~\"$instance\"}) / (sum(pg_stat_database_blks_hit{job=~\"$job\", instance=~\"$instance\"}) + sum(pg_stat_database_blks_read{job=~\"$job\", instance=~\"$instance\"}))" } ]
+    },
+    {
+      "id": 23, "type": "timeseries", "title": "Disk reads",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 8, "w": 6, "x": 0, "y": 39 },
+      "fieldConfig": { "defaults": { "unit": "ops", "color": { "mode": "palette-classic" }, "custom": { "fillOpacity": 30, "gradientMode": "opacity", "lineInterpolation": "smooth", "lineWidth": 2, "showPoints": "never" } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi", "sort": "desc" } },
+      "targets": [ { "refId": "A", "legendFormat": "Disk reads", "expr": "sum(rate(pg_stat_database_blks_read{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]))" } ]
+    },
+    {
+      "id": 24, "type": "timeseries", "title": "Temp bytes written",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 8, "w": 6, "x": 6, "y": 39 },
+      "fieldConfig": { "defaults": { "unit": "Bps", "color": { "mode": "palette-classic" }, "custom": { "fillOpacity": 30, "gradientMode": "opacity", "lineInterpolation": "smooth", "lineWidth": 2, "showPoints": "never" } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi", "sort": "desc" } },
+      "targets": [ { "refId": "A", "legendFormat": "Temp bytes", "expr": "sum(rate(pg_stat_database_temp_bytes{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]))" } ]
+    },
+    {
+      "id": 25, "type": "timeseries", "title": "Buffers allocated",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 8, "w": 6, "x": 12, "y": 39 },
+      "fieldConfig": { "defaults": { "unit": "ops", "color": { "mode": "palette-classic" }, "custom": { "fillOpacity": 30, "gradientMode": "opacity", "lineInterpolation": "smooth", "lineWidth": 2, "showPoints": "never" } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi", "sort": "desc" } },
+      "targets": [ { "refId": "A", "legendFormat": "Buffers allocated", "expr": "sum(rate(pg_stat_bgwriter_buffers_alloc_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]))" } ]
+    },
+    {
+      "id": 26, "type": "timeseries", "title": "Rollback ratio",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 8, "w": 6, "x": 18, "y": 39 },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "color": { "mode": "palette-classic" }, "custom": { "fillOpacity": 10, "gradientMode": "opacity", "lineInterpolation": "smooth", "lineWidth": 2, "showPoints": "never", "thresholdsStyle": { "mode": "line" } }, "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 0.05 }, { "color": "red", "value": 0.1 } ] } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi", "sort": "desc" } },
+      "targets": [ { "refId": "A", "legendFormat": "Rollback ratio", "expr": "sum(rate(pg_stat_database_xact_rollback{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval])) / (sum(rate(pg_stat_database_xact_commit{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval])) + sum(rate(pg_stat_database_xact_rollback{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval])))" } ]
+    },
+
+    { "id": 27, "type": "row", "title": "Maintenance", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 47 } },
+
+    {
+      "id": 28, "type": "stat", "title": "Tables needing vacuum",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 8, "w": 4, "x": 0, "y": 48 },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 0.05 }, { "color": "orange", "value": 0.1 }, { "color": "red", "value": 0.2 } ] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [ { "refId": "A", "expr": "(count(pg_stat_user_tables_n_dead_tup{job=~\"$job\", instance=~\"$instance\"} / (pg_stat_user_tables_n_live_tup{job=~\"$job\", instance=~\"$instance\"} + pg_stat_user_tables_n_dead_tup{job=~\"$job\", instance=~\"$instance\"} + 1) > 0.1) or vector(0)) / count(pg_stat_user_tables_n_live_tup{job=~\"$job\", instance=~\"$instance\"})" } ]
+    },
+    {
+      "id": 29, "type": "stat", "title": "Oldest vacuum age",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 8, "w": 4, "x": 4, "y": 48 },
+      "fieldConfig": { "defaults": { "unit": "s", "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 604800 }, { "color": "red", "value": 1209600 } ] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [ { "refId": "A", "expr": "max((time() - pg_stat_user_tables_last_autovacuum{job=~\"$job\", instance=~\"$instance\"}) and pg_stat_user_tables_last_autovacuum{job=~\"$job\", instance=~\"$instance\"} > 0)" } ]
+    },
+    {
+      "id": 30, "type": "timeseries", "title": "Dead tuple ratio",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 8, "w": 16, "x": 8, "y": 48 },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "color": { "mode": "palette-classic" }, "custom": { "fillOpacity": 10, "gradientMode": "opacity", "lineInterpolation": "smooth", "lineWidth": 2, "showPoints": "never", "thresholdsStyle": { "mode": "line" } }, "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 0.05 }, { "color": "orange", "value": 0.1 }, { "color": "red", "value": 0.2 } ] } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "table", "placement": "right", "calcs": ["lastNotNull"], "sortBy": "Last *", "sortDesc": true }, "tooltip": { "mode": "multi", "sort": "desc" } },
+      "targets": [ { "refId": "A", "legendFormat": "{{schemaname}}.{{relname}}", "expr": "pg_stat_user_tables_n_dead_tup{job=~\"$job\", instance=~\"$instance\"} / (pg_stat_user_tables_n_live_tup{job=~\"$job\", instance=~\"$instance\"} + pg_stat_user_tables_n_dead_tup{job=~\"$job\", instance=~\"$instance\"} + 1)" } ]
+    },
+    {
+      "id": 31, "type": "table", "title": "Table vacuum status",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 56 },
+      "fieldConfig": { "defaults": {}, "overrides": [
+        { "matcher": { "id": "byName", "options": "Dead tuple ratio" }, "properties": [ { "id": "unit", "value": "percentunit" }, { "id": "custom.cellOptions", "value": { "type": "color-text" } }, { "id": "thresholds", "value": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 0.05 }, { "color": "orange", "value": 0.1 }, { "color": "red", "value": 0.2 } ] } } ] },
+        { "matcher": { "id": "byName", "options": "Last vacuum age" }, "properties": [ { "id": "unit", "value": "s" }, { "id": "custom.cellOptions", "value": { "type": "color-text" } }, { "id": "thresholds", "value": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 86400 }, { "color": "red", "value": 604800 } ] } } ] }
+      ] },
+      "options": { "showHeader": true, "sortBy": [ { "displayName": "Dead tuple ratio", "desc": true } ] },
+      "targets": [
+        { "refId": "A", "format": "table", "instant": true, "expr": "pg_stat_user_tables_n_dead_tup{job=~\"$job\", instance=~\"$instance\"} / (pg_stat_user_tables_n_live_tup{job=~\"$job\", instance=~\"$instance\"} + pg_stat_user_tables_n_dead_tup{job=~\"$job\", instance=~\"$instance\"} + 1)" },
+        { "refId": "B", "format": "table", "instant": true, "expr": "(time() - pg_stat_user_tables_last_autovacuum{job=~\"$job\", instance=~\"$instance\"}) and pg_stat_user_tables_last_autovacuum{job=~\"$job\", instance=~\"$instance\"} > 0" }
+      ],
+      "transformations": [
+        { "id": "merge", "options": {} },
+        { "id": "organize", "options": { "excludeByName": { "Time": true, "job": true, "instance": true, "__name__": true }, "renameByName": { "Value #A": "Dead tuple ratio", "Value #B": "Last vacuum age", "relname": "Table", "schemaname": "Schema" } } }
+      ]
+    },
+    {
+      "id": 32, "type": "stat", "title": "Sequential scan ratio",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 8, "w": 4, "x": 0, "y": 64 },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 0.2 }, { "color": "orange", "value": 0.4 }, { "color": "red", "value": 0.6 } ] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [ { "refId": "A", "expr": "sum(pg_stat_user_tables_seq_scan{job=~\"$job\", instance=~\"$instance\"}) / (sum(pg_stat_user_tables_seq_scan{job=~\"$job\", instance=~\"$instance\"}) + sum(pg_stat_user_tables_idx_scan{job=~\"$job\", instance=~\"$instance\"}) + 1)" } ]
+    },
+    {
+      "id": 33, "type": "stat", "title": "Unused indexes",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 8, "w": 4, "x": 4, "y": 64 },
+      "fieldConfig": { "defaults": { "unit": "short", "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 5 }, { "color": "orange", "value": 10 } ] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [ { "refId": "A", "expr": "count((pg_statio_user_indexes_idx_blks_hit_total{job=~\"$job\", instance=~\"$instance\"} == 0) and (pg_statio_user_indexes_idx_blks_read_total{job=~\"$job\", instance=~\"$instance\"} == 0)) or vector(0)" } ]
+    },
+    {
+      "id": 34, "type": "table", "title": "Unused indexes",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 8, "w": 16, "x": 8, "y": 64 },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "options": { "showHeader": true, "sortBy": [ { "displayName": "Index", "desc": false } ] },
+      "targets": [
+        { "refId": "A", "format": "table", "instant": true, "expr": "(pg_statio_user_indexes_idx_blks_hit_total{job=~\"$job\", instance=~\"$instance\"} == 0) and (pg_statio_user_indexes_idx_blks_read_total{job=~\"$job\", instance=~\"$instance\"} == 0)" }
+      ],
+      "transformations": [
+        { "id": "filterFieldsByName", "options": { "include": { "names": ["schemaname", "relname", "indexrelname"] } } },
+        { "id": "organize", "options": { "renameByName": { "schemaname": "Schema", "relname": "Table", "indexrelname": "Index" } } }
+      ]
+    },
+    {
+      "id": 35, "type": "stat", "title": "Oldest analyze age",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 8, "w": 4, "x": 0, "y": 72 },
+      "fieldConfig": { "defaults": { "unit": "s", "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 86400 }, { "color": "orange", "value": 604800 }, { "color": "red", "value": 1209600 } ] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [ { "refId": "A", "expr": "max((time() - pg_stat_user_tables_last_autoanalyze{job=~\"$job\", instance=~\"$instance\"}) and pg_stat_user_tables_last_autoanalyze{job=~\"$job\", instance=~\"$instance\"} > 0)" } ]
+    },
+    {
+      "id": 36, "type": "table", "title": "Table analyze status",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 8, "w": 20, "x": 4, "y": 72 },
+      "fieldConfig": { "defaults": {}, "overrides": [
+        { "matcher": { "id": "byName", "options": "Last analyze age" }, "properties": [ { "id": "unit", "value": "s" }, { "id": "custom.cellOptions", "value": { "type": "color-text" } }, { "id": "thresholds", "value": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 86400 }, { "color": "orange", "value": 604800 }, { "color": "red", "value": 1209600 } ] } } ] }
+      ] },
+      "options": { "showHeader": true, "sortBy": [ { "displayName": "Last analyze age", "desc": true } ] },
+      "targets": [
+        { "refId": "A", "format": "table", "instant": true, "expr": "(time() - pg_stat_user_tables_last_autoanalyze{job=~\"$job\", instance=~\"$instance\"}) and pg_stat_user_tables_last_autoanalyze{job=~\"$job\", instance=~\"$instance\"} > 0" }
+      ],
+      "transformations": [
+        { "id": "organize", "options": { "excludeByName": { "Time": true, "job": true, "instance": true, "__name__": true }, "renameByName": { "Value": "Last analyze age", "relname": "Table", "schemaname": "Schema" } } }
+      ]
+    },
+    {
+      "id": 37, "type": "timeseries", "title": "Database size",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 80 },
+      "fieldConfig": { "defaults": { "unit": "bytes", "color": { "mode": "palette-classic" }, "custom": { "fillOpacity": 30, "gradientMode": "opacity", "lineInterpolation": "smooth", "lineWidth": 2, "showPoints": "never" } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi", "sort": "desc" } },
+      "targets": [ { "refId": "A", "legendFormat": "{{datname}}", "expr": "pg_database_size_bytes{job=~\"$job\", instance=~\"$instance\"}" } ]
+    },
+
+    { "id": 38, "type": "row", "title": "PostgreSQL settings", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 88 } },
+
+    {
+      "id": 39, "type": "table", "title": "PostgreSQL settings",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 16, "w": 24, "x": 0, "y": 89 },
+      "fieldConfig": { "defaults": { "custom": { "filterable": true } }, "overrides": [
+        { "matcher": { "id": "byName", "options": "Value" }, "properties": [ { "id": "custom.width", "value": 200 } ] }
+      ] },
+      "options": { "showHeader": true, "sortBy": [ { "displayName": "Setting", "desc": false } ] },
+      "targets": [
+        { "refId": "A", "format": "table", "instant": true, "expr": "{__name__=~\"pg_settings_.*${settingsFilter}.*\", job=~\"$job\", instance=~\"$instance\"}" }
+      ],
+      "transformations": [
+        { "id": "organize", "options": { "excludeByName": { "Time": true, "job": true, "instance": true }, "renameByName": { "__name__": "Setting", "Value": "Value" }, "indexByName": { "__name__": 0, "Value": 1 } } }
+      ]
+    }
+  ]
+}

@@ -7,6 +7,35 @@ prometheus.scrape "acs_bot" {
   metrics_path    = "/metrics"
 }
 
+prometheus.exporter.postgres "main" {
+  data_source_names = [env("DATABASE_URL")]
+
+  // Default-on collectors already cover stat_database, stat_bgwriter,
+  // stat_user_tables, database (size), settings and replication. These three
+  // are off by default and back the Active-problems / Maintenance / QPS panels.
+  enabled_collectors = [
+    "long_running_transactions",
+    "statio_user_indexes",
+    "stat_statements",
+  ]
+
+  custom_queries_config_path = "/etc/alloy/postgres_queries.yaml"
+}
+
+discovery.relabel "postgres" {
+  targets = prometheus.exporter.postgres.main.targets
+  rule {
+    target_label = "job"
+    replacement  = "postgres"
+  }
+}
+
+prometheus.scrape "postgres" {
+  targets         = discovery.relabel.postgres.output
+  forward_to      = [prometheus.remote_write.mimir.receiver]
+  scrape_interval = "30s"
+}
+
 prometheus.remote_write "mimir" {
   endpoint {
     url = env("MIMIR_REMOTE_WRITE_URL")
