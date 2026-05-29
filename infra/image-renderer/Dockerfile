@@ -1,4 +1,4 @@
-FROM timberio/vector:0.42.0-distroless-static AS vector
+FROM timberio/vector:0.55.0-distroless-static AS vector
 
 FROM grafana/grafana-image-renderer:v5.8.8
 USER root

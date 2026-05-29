@@ -1,4 +1,4 @@
-FROM timberio/vector:0.42.0-distroless-static AS vector
+FROM timberio/vector:0.55.0-distroless-static AS vector
 
 FROM grafana/loki:3.7.2
 USER root
