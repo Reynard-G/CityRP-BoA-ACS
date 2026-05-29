@@ -10,13 +10,19 @@ prometheus.scrape "acs_bot" {
 prometheus.exporter.postgres "main" {
   data_source_names = [env("DATABASE_URL")]
 
-  // Default-on collectors already cover stat_database, stat_bgwriter,
-  // stat_user_tables, database (size), settings and replication. These three
-  // are off by default and back the Active-problems / Maintenance / QPS panels.
+  // enabled_collectors REPLACES the default set, so every collector the
+  // dashboard needs must be listed explicitly. locks and stat_activity are
+  // intentionally omitted: those metrics come from postgres_queries.yaml
+  // instead, and enabling the collectors too would emit duplicate series.
   enabled_collectors = [
-    "long_running_transactions",
+    "database",
+    "stat_database",
+    "stat_bgwriter",
+    "stat_user_tables",
     "statio_user_indexes",
     "stat_statements",
+    "long_running_transactions",
+    "postmaster",
   ]
 
   custom_queries_config_path = "/etc/alloy/postgres_queries.yaml"
