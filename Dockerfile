@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-ARG NODE_VERSION=20-bookworm-slim
+ARG NODE_VERSION=22-bookworm-slim
 ARG PNPM_VERSION=10.16.0
 
 FROM node:${NODE_VERSION} AS base
