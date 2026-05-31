@@ -52,7 +52,7 @@ export async function buildScoreCheckCard(opts: ScoreCheckCardOpts): Promise<Buf
 export interface ScoreHistoryCardOpts {
   displayName: string;
   headUrl: string;
-  events: Array<{ date: string; reason: string; delta: number }>;
+  events: Array<{ date: string; reason: string; nominalDelta: number; effectiveDelta: number }>;
   page: number;
   totalPages: number;
   totalEvents: number;
@@ -93,8 +93,11 @@ export async function buildScoreHistoryCard(opts: ScoreHistoryCardOpts): Promise
       { text: ev.date, color: TOKENS.COLORS.HEADER_MUTED },
       { text: ev.reason },
       {
-        text: (ev.delta >= 0 ? '+' : '') + ev.delta,
-        color: ev.delta >= 0 ? TOKENS.COLORS.VALUE_GREEN : TOKENS.COLORS.VALUE_RED,
+        text:
+          (ev.nominalDelta >= 0 ? '+' : '') +
+          ev.nominalDelta +
+          (ev.nominalDelta !== ev.effectiveDelta ? ' (capped)' : ''),
+        color: ev.nominalDelta >= 0 ? TOKENS.COLORS.VALUE_GREEN : TOKENS.COLORS.VALUE_RED,
         bold: true,
       },
     ]),

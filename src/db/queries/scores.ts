@@ -8,7 +8,8 @@ import type { PendingNotification, ScoreEvent } from '@/types/index.js';
 type ScoreEventRow = {
   id: number;
   citizen_id: string;
-  delta: number;
+  nominal_delta: number;
+  effective_delta: number;
   reason: string;
   report_id: number | null;
   adjusted_by: string | null;
@@ -28,7 +29,8 @@ function rowToScoreEvent(row: ScoreEventRow): ScoreEvent {
   return {
     id: row.id,
     citizenId: row.citizen_id,
-    delta: row.delta,
+    nominalDelta: row.nominal_delta,
+    effectiveDelta: row.effective_delta,
     reason: row.reason,
     reportId: row.report_id,
     adjustedBy: row.adjusted_by,
@@ -45,23 +47,6 @@ function rowToPendingNotification(row: PendingNotificationRow): PendingNotificat
     reason: row.reason,
     createdAt: DateTime.fromJSDate(row.created_at),
   };
-}
-
-export async function insertScoreEvent(
-  citizenId: string,
-  delta: number,
-  reason: string,
-  reportId: number | null,
-  adjustedBy: string | null,
-): Promise<ScoreEvent> {
-  const result = await pool.query<ScoreEventRow>(
-    `INSERT INTO score_events (citizen_id, delta, reason, report_id, adjusted_by)
-     VALUES ($1, $2, $3, $4, $5)
-     RETURNING *`,
-    [citizenId, delta, reason, reportId, adjustedBy],
-  );
-
-  return rowToScoreEvent(result.rows[0]);
 }
 
 export async function getActiveHardInquiryCount(citizenId: string): Promise<number> {
@@ -169,14 +154,11 @@ export async function applyScoreAdjustment(
     const effectiveDelta = newScore - oldScore;
 
     await client.query(
-      `INSERT INTO score_events (citizen_id, delta, reason, report_id, adjusted_by)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [citizenId, effectiveDelta, reason, reportId, adjustedBy],
+      `INSERT INTO score_events (citizen_id, nominal_delta, effective_delta, reason, report_id, adjusted_by)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [citizenId, nominalDelta, effectiveDelta, reason, reportId, adjustedBy],
     );
-    await client.query('UPDATE citizens SET current_score = $1 WHERE id = $2', [
-      newScore,
-      citizenId,
-    ]);
+    // current_score is updated by the apply_score_event trigger; do not write it here.
 
     return { oldScore, newScore, effectiveDelta };
   });
@@ -213,14 +195,11 @@ export async function applyHardInquiry(
     const expiresAt = DateTime.fromJSDate(rows[0].expires_at);
 
     await client.query(
-      `INSERT INTO score_events (citizen_id, delta, reason, report_id, adjusted_by)
-       VALUES ($1, $2, 'Hard inquiry', NULL, NULL)`,
-      [citizenId, effectiveDelta],
+      `INSERT INTO score_events (citizen_id, nominal_delta, effective_delta, reason, report_id, adjusted_by)
+       VALUES ($1, $2, $3, 'Hard inquiry', NULL, NULL)`,
+      [citizenId, HARD_INQUIRY_DELTA, effectiveDelta],
     );
-    await client.query('UPDATE citizens SET current_score = $1 WHERE id = $2', [
-      newScore,
-      citizenId,
-    ]);
+    // current_score is updated by the apply_score_event trigger; do not write it here.
 
     return { expiresAt, oldScore, newScore, effectiveDelta };
   });

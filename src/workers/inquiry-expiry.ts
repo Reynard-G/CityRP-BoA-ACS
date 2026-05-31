@@ -54,15 +54,11 @@ async function run(): Promise<void> {
       const effectiveDelta = newScore - citizenRow.current_score;
 
       await client.query(
-        `INSERT INTO score_events (citizen_id, delta, reason)
-         VALUES ($1, $2, 'Hard inquiry restored')`,
-        [inquiry.citizen_id, effectiveDelta],
+        `INSERT INTO score_events (citizen_id, nominal_delta, effective_delta, reason)
+         VALUES ($1, $2, $3, 'Hard inquiry restored')`,
+        [inquiry.citizen_id, INQUIRY_RESTORE_DELTA, effectiveDelta],
       );
-
-      await client.query(
-        'UPDATE citizens SET current_score = $1 WHERE id = $2',
-        [newScore, inquiry.citizen_id],
-      );
+      // current_score is updated by the apply_score_event trigger; do not write it here.
 
       if (inquiry.citizen_notify) {
         await client.query(

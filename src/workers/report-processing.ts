@@ -167,17 +167,14 @@ async function processMonth(month: string, thresholds: DebtTierThreshold[]): Pro
       const effectiveDelta = newScore - citizenRow.current_score;
 
       await client.query(
-        `INSERT INTO score_events (citizen_id, delta, reason, report_id)
-         VALUES ($1, $2, $3, $4)`,
-        [item.citizenId, effectiveDelta, reason, item.reportId],
+        `INSERT INTO score_events (citizen_id, nominal_delta, effective_delta, reason, report_id)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [item.citizenId, nominalDelta, effectiveDelta, reason, item.reportId],
       );
 
       scoredLabels.push({ payment_status: item.paymentStatus, tier: item.tier });
 
-      await client.query(
-        'UPDATE citizens SET current_score = $1 WHERE id = $2',
-        [newScore, item.citizenId],
-      );
+      // current_score is updated by the apply_score_event trigger; do not write it here.
 
       if (item.notifyOnScoreChange) {
         await client.query(

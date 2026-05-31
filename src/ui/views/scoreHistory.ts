@@ -60,7 +60,8 @@ export async function renderScoreHistoryPage(
     events: events.map(e => ({
       date: e.createdAt.toUTC().toFormat('yyyy-MM-dd'),
       reason: e.reason,
-      delta: e.delta,
+      nominalDelta: e.nominalDelta,
+      effectiveDelta: e.effectiveDelta,
     })),
     page: page + 1,
     totalPages,

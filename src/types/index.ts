@@ -32,7 +32,8 @@ export interface Citizen {
 export interface ScoreEvent {
   id: number;
   citizenId: string;
-  delta: number;
+  nominalDelta: number;
+  effectiveDelta: number;
   reason: string;
   reportId: number | null;
   adjustedBy: string | null;
