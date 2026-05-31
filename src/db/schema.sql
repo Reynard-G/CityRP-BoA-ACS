@@ -42,7 +42,8 @@ CREATE TABLE tradelines (
 CREATE TABLE score_events (
   id           SERIAL PRIMARY KEY,
   citizen_id   TEXT NOT NULL REFERENCES citizens(id),
-  delta        INT NOT NULL,
+  nominal_delta    INT NOT NULL,  -- requested change before clamp to [SCORE_MIN, SCORE_MAX]
+  effective_delta  INT NOT NULL,  -- actually applied; projection == STARTING_SCORE + SUM(effective_delta)
   reason       TEXT NOT NULL,            -- e.g. 'ON_TIME_MAJOR', 'DEFAULT_MICRO', 'MANUAL_ADJUST'
   report_id    INT,                      -- FK to monthly_reports; NULL for manual adjustments
   adjusted_by  TEXT,                     -- Governor Discord ID; only set for manual adjustments
@@ -135,6 +136,25 @@ FOR EACH ROW EXECUTE FUNCTION score_events_immutable();
 CREATE TRIGGER trg_score_events_no_update
 BEFORE UPDATE ON score_events
 FOR EACH ROW EXECUTE FUNCTION score_events_immutable();
+
+-- Maintain citizens.current_score as a projection of the score_events ledger.
+-- effective_delta is the post-clamp applied change, so this keeps the invariant
+-- current_score == 600 (default seed) + SUM(effective_delta) true by construction.
+-- nominal_delta is recorded for audit only and never touches current_score.
+-- No application code may write current_score directly; all changes flow through here.
+-- To rebuild the projection from the ledger (recovery / drift check):
+--   UPDATE citizens c SET current_score = 600 + COALESCE(
+--     (SELECT SUM(effective_delta) FROM score_events WHERE citizen_id = c.id), 0);
+CREATE FUNCTION apply_score_event() RETURNS trigger AS $$
+BEGIN
+  UPDATE citizens SET current_score = current_score + NEW.effective_delta WHERE id = NEW.citizen_id;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_score_events_apply
+AFTER INSERT ON score_events
+FOR EACH ROW EXECUTE FUNCTION apply_score_event();
 
 -- Indexes
 CREATE INDEX idx_score_events_citizen    ON score_events(citizen_id);
