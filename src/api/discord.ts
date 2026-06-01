@@ -29,6 +29,10 @@ export function buildHeadUrl(uuid: string | null | undefined): string {
   return `https://crafthead.net/helm/${uuid ?? UNKNOWN_HEAD_UUID}`;
 }
 
+export function buildBodyUrl(uuid: string): string {
+  return `https://crafthead.net/body/${uuid}`;
+}
+
 /**
  * Attempts to send a message to the target guild's system channel.
  * Silently swallows all errors, use for non-critical notifications only.

@@ -43,6 +43,7 @@ export const TOKENS = {
     BORDER_H: 3,
     HEADER_H: 70,
     IDENTITY_H: 64,
+    BODY_H: 120,
     PROFILE_H: 36,
     ROW_H: 24,
     TABLE_HEADER_H: 24,
@@ -132,6 +133,24 @@ export class CardBuilder {
     await this.drawHead(this.ctx, opts.headUrl, HEAD_X, HEAD_Y, HEAD_SIZE);
     this.y += TOKENS.SPACING.IDENTITY_H;
     this.drawSeparator();
+  }
+
+  public async drawBody(url: string, height: number): Promise<void> {
+    const centerX = this.width / 2;
+    try {
+      const img = await loadImageCached(url);
+      // Guard a degenerate CDN response; a 0-height image would make width NaN.
+      const aspect = img.height > 0 ? img.width / img.height : 0.5;
+      const width = height * aspect;
+      this.ctx.drawImage(img, centerX - width / 2, this.y, width, height);
+    } catch (err) {
+      logger.warn({ url, err }, 'Failed to load Minecraft body image');
+      // Body renders are ~1:2; approximate that ratio for the placeholder.
+      const width = height / 2;
+      this.ctx.fillStyle = TOKENS.COLORS.HEAD_PLACEHOLDER;
+      this.ctx.fillRect(centerX - width / 2, this.y, width, height);
+    }
+    this.y += height;
   }
 
   public async drawProfileRow(opts: {

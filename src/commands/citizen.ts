@@ -7,16 +7,12 @@ import {
   getCitizen,
   getCitizenByMinecraftUuid,
   getOrCreateCitizen,
-  setCitizenMinecraft,
   unlinkCitizenMinecraft,
-  updateCitizenIgnCache,
 } from '@/db/queries/citizens.js';
 import logger from '@/logger.js';
-import {
-  buildCitizenAccountCard,
-  buildCitizenUnlinkCard,
-} from '@/ui/cards/citizen.js';
-import { buildHeadUrl, fetchDisplayName } from '@/api/discord.js';
+import { buildCitizenConfirmCard, buildCitizenUnlinkCard } from '@/ui/cards/citizen.js';
+import { buildBodyUrl } from '@/api/discord.js';
+import { buildCitizenConfirmRow } from '@/interaction-handlers/buttons/citizen/_shared.js';
 import { warningEmbed } from '@/ui/embeds.js';
 import { lookupByIGN } from '@/api/minecraft.js';
 import { requireGovernor } from '@/utils/permissions.js';
@@ -122,31 +118,19 @@ export class CitizenCommand extends Subcommand {
       return;
     }
 
-    await setCitizenMinecraft(interaction.user.id, uuid, username);
+    const bodyUrl = buildBodyUrl(uuid);
 
-    const headUrl = buildHeadUrl(uuid);
-    const displayName = await fetchDisplayName(
-      interaction,
-      interaction.user.id,
-      interaction.user.username,
-    );
-
-    const buffer = await buildCitizenAccountCard({
-      title: 'MINECRAFT ACCOUNT LINKED',
-      displayName,
-      username: interaction.user.username,
+    const buffer = await buildCitizenConfirmCard({
+      title: 'CONFIRM IDENTITY',
       ign: username,
+      username: interaction.user.username,
       uuid,
-      headUrl,
+      bodyUrl,
     });
-    const attachment = new AttachmentBuilder(buffer, { name: 'citizen-account.webp' });
+    const attachment = new AttachmentBuilder(buffer, { name: 'citizen-confirm.webp' });
+    const row = buildCitizenConfirmRow(`citizen_register_confirm:${uuid}:${username}`);
 
-    await interaction.editReply({ files: [attachment] });
-
-    logger.info(
-      { citizenId: interaction.user.id, minecraftUuid: uuid, ign: username },
-      'IGN linked',
-    );
+    await interaction.editReply({ files: [attachment], components: [row] });
   }
 
   public async chatInputUpdate(interaction: Subcommand.ChatInputCommandInteraction): Promise<void> {
@@ -195,45 +179,22 @@ export class CitizenCommand extends Subcommand {
       return;
     }
 
-    const isRename = newUuid === citizen.minecraftUuid;
+    const uuidChanged = newUuid !== citizen.minecraftUuid;
 
-    if (isRename) {
-      await updateCitizenIgnCache(interaction.user.id, newUsername);
-    } else {
-      await setCitizenMinecraft(interaction.user.id, newUuid, newUsername);
-    }
+    const bodyUrl = buildBodyUrl(newUuid);
 
-    const headUrl = buildHeadUrl(newUuid);
-    const displayName = await fetchDisplayName(
-      interaction,
-      interaction.user.id,
-      interaction.user.username,
-    );
-
-    const buffer = await buildCitizenAccountCard({
-      title: 'MINECRAFT ACCOUNT UPDATED',
-      displayName,
-      username: interaction.user.username,
+    const buffer = await buildCitizenConfirmCard({
+      title: 'CONFIRM UPDATE',
       ign: newUsername,
+      username: interaction.user.username,
       uuid: newUuid,
-      uuidChanged: !isRename,
-      headUrl,
+      bodyUrl,
+      uuidChanged,
     });
-    const attachment = new AttachmentBuilder(buffer, { name: 'citizen-account.webp' });
+    const attachment = new AttachmentBuilder(buffer, { name: 'citizen-confirm.webp' });
+    const row = buildCitizenConfirmRow(`citizen_update_confirm:${newUuid}:${newUsername}`);
 
-    await interaction.editReply({ files: [attachment] });
-
-    if (isRename) {
-      logger.info(
-        { citizenId: interaction.user.id, minecraftUuid: newUuid, ign: newUsername },
-        'IGN updated',
-      );
-    } else {
-      logger.warn(
-        { citizenId: interaction.user.id, minecraftUuid: newUuid, ign: newUsername },
-        'Minecraft account UUID changed',
-      );
-    }
+    await interaction.editReply({ files: [attachment], components: [row] });
   }
 
   public async chatInputUnlink(interaction: Subcommand.ChatInputCommandInteraction): Promise<void> {
