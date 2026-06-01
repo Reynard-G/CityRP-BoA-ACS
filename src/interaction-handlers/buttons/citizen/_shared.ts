@@ -11,12 +11,14 @@ export function buildCitizenConfirmRow(confirmCustomId: string): ActionRowBuilde
   const confirm = new ButtonBuilder()
     .setCustomId(confirmCustomId)
     .setLabel('Confirm')
-    .setStyle(ButtonStyle.Success);
+    .setStyle(ButtonStyle.Secondary)
+    .setEmoji({ name: 'check', id: '1497349032320831610' });
 
   const cancel = new ButtonBuilder()
     .setCustomId(CITIZEN_CANCEL_ID)
     .setLabel('Cancel')
-    .setStyle(ButtonStyle.Secondary);
+    .setStyle(ButtonStyle.Secondary)
+    .setEmoji({ name: 'x_mark', id: '1497349030210965626' });
 
   return new ActionRowBuilder<ButtonBuilder>().addComponents(confirm, cancel);
 }
