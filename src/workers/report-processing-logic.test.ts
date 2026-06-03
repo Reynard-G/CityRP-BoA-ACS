@@ -1,26 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { DebtTier, PaymentStatus } from '@/types/index.js';
-import { ACTIVE_PARTICIPANT_REASON, applyTierCap, calculateDelta, deriveTier, planMonth, resolveBalance, selectActiveParticipants } from './report-processing-logic.js';
-import type { ActiveParticipantInput, DebtTierThreshold, PlanItem, ProcessedItem } from './report-processing-logic.js';
-
-// --- Fixtures ----------------------------------------------------------------
-
-let _id = 0;
-function makeItem(overrides: Partial<ProcessedItem> & Pick<ProcessedItem, 'citizenId' | 'tier' | 'effectiveBal'>): ProcessedItem {
-  return {
-    id: ++_id,
-    reportId: 1,
-    paymentStatus: PaymentStatus.ON_TIME,
-    qualifiesForSbb: false,
-    notifyOnScoreChange: false,
-    ...overrides,
-  };
-}
-
-beforeEach(() => {
-  _id = 0;
-});
+import { ACTIVE_PARTICIPANT_REASON, calculateDelta, deriveTier, planScoring, resolveBalance, selectActiveParticipants } from './report-processing-logic.js';
+import type { ActiveParticipantInput, DebtTierThreshold, PlanItem } from './report-processing-logic.js';
 
 // --- deriveTier --------------------------------------------------------------
 
@@ -89,82 +71,6 @@ describe('calculateDelta', () => {
   });
 });
 
-// --- applyTierCap ------------------------------------------------------------
-
-describe('applyTierCap', () => {
-  it('returns empty array for empty input', () => {
-    expect(applyTierCap([])).toHaveLength(0);
-  });
-
-  it('passes a single item through unchanged', () => {
-    const items = [makeItem({ citizenId: 'c1', tier: DebtTier.MICRO, effectiveBal: 1000 })];
-    expect(applyTierCap(items)).toHaveLength(1);
-  });
-
-  it('keeps one MAJOR and one non-MAJOR per citizen', () => {
-    const items = [
-      makeItem({ id: 1, citizenId: 'c1', tier: DebtTier.MAJOR, effectiveBal: 30000 }),
-      makeItem({ id: 2, citizenId: 'c1', tier: DebtTier.STANDARD, effectiveBal: 10000 }),
-      makeItem({ id: 3, citizenId: 'c1', tier: DebtTier.MICRO, effectiveBal: 1000 }),
-    ];
-    const result = applyTierCap(items);
-    expect(result).toHaveLength(2);
-    const ids = result.map(i => i.id);
-    expect(ids).toContain(1); // MAJOR kept
-    expect(ids).toContain(2); // STANDARD beats MICRO for non-MAJOR slot
-    expect(ids).not.toContain(3);
-  });
-
-  it('when two MAJOR items exist, keeps the higher-balance one', () => {
-    const items = [
-      makeItem({ id: 1, citizenId: 'c1', tier: DebtTier.MAJOR, effectiveBal: 30000 }),
-      makeItem({ id: 2, citizenId: 'c1', tier: DebtTier.MAJOR, effectiveBal: 50000 }),
-    ];
-    const result = applyTierCap(items);
-    expect(result).toHaveLength(1);
-    expect(result[0]!.id).toBe(2);
-  });
-
-  it('when two MICRO items exist, keeps the higher-balance one', () => {
-    const items = [
-      makeItem({ id: 1, citizenId: 'c1', tier: DebtTier.MICRO, effectiveBal: 1000 }),
-      makeItem({ id: 2, citizenId: 'c1', tier: DebtTier.MICRO, effectiveBal: 4000 }),
-    ];
-    const result = applyTierCap(items);
-    expect(result).toHaveLength(1);
-    expect(result[0]!.id).toBe(2);
-  });
-
-  it('citizen with only a MAJOR item: only MAJOR kept, no phantom non-MAJOR', () => {
-    const items = [makeItem({ id: 1, citizenId: 'c1', tier: DebtTier.MAJOR, effectiveBal: 30000 })];
-    expect(applyTierCap(items)).toHaveLength(1);
-  });
-
-  it('applies the cap independently per citizen', () => {
-    const items = [
-      makeItem({ id: 1, citizenId: 'c1', tier: DebtTier.MAJOR, effectiveBal: 30000 }),
-      makeItem({ id: 2, citizenId: 'c1', tier: DebtTier.MAJOR, effectiveBal: 50000 }), // capped for c1
-      makeItem({ id: 3, citizenId: 'c2', tier: DebtTier.STANDARD, effectiveBal: 10000 }),
-      makeItem({ id: 4, citizenId: 'c2', tier: DebtTier.MICRO, effectiveBal: 500 }), // capped for c2
-    ];
-    const result = applyTierCap(items);
-    expect(result).toHaveLength(2);
-    const ids = result.map(i => i.id);
-    expect(ids).toContain(2); // higher MAJOR for c1
-    expect(ids).toContain(3); // higher non-MAJOR for c2
-  });
-
-  it('STANDARD beats MICRO for the non-MAJOR slot even if MICRO has higher balance', () => {
-    const items = [
-      makeItem({ id: 1, citizenId: 'c1', tier: DebtTier.STANDARD, effectiveBal: 8000 }),
-      makeItem({ id: 2, citizenId: 'c1', tier: DebtTier.MICRO, effectiveBal: 9000 }),
-    ];
-    const result = applyTierCap(items);
-    expect(result).toHaveLength(1);
-    expect(result[0]!.id).toBe(1); // STANDARD wins, not the higher-balance MICRO
-  });
-});
-
 // --- selectActiveParticipants ------------------------------------------------
 
 describe('selectActiveParticipants', () => {
@@ -214,7 +120,7 @@ describe('selectActiveParticipants', () => {
   });
 });
 
-// --- planMonth ---------------------------------------------------------------
+// --- planScoring ---------------------------------------------------------------
 
 let _pid = 0;
 function makePlanItem(
@@ -232,14 +138,15 @@ function makePlanItem(
   };
 }
 
-describe('planMonth', () => {
+describe('planScoring', () => {
   beforeEach(() => { _pid = 0; });
 
   it('emits a loan delta then an AP delta for an on-time borrower with active debt', () => {
-    const plan = planMonth(
+    const plan = planScoring(
       [makePlanItem({ citizenId: 'c1', outstandingBal: 2500, tradelineId: 10 })],
       THRESHOLDS,
       new Map(),
+      new Set(),
     );
     expect(plan.flagged).toHaveLength(0);
     expect(plan.deltas).toEqual([
@@ -249,24 +156,84 @@ describe('planMonth', () => {
     expect(plan.scoredLabels).toEqual([{ payment_status: PaymentStatus.ON_TIME, tier: DebtTier.MICRO }]);
   });
 
-  it('flags an un-tierable balance and scores nothing for it', () => {
-    const plan = planMonth(
+  it('flags an un-tierable balance (no loan delta) but still awards AP for the active debt', () => {
+    const plan = planScoring(
       [makePlanItem({ id: 7, citizenId: 'c1', outstandingBal: 0.5, tradelineId: 10 })],
       THRESHOLDS,
       new Map(),
+      new Set(),
     );
-    expect(plan.deltas).toHaveLength(0);
+    expect(plan.scoredLabels).toHaveLength(0); // un-tierable -> no loan delta
     expect(plan.flagged).toEqual([{ lineItemId: 7, citizenId: 'c1', reportId: 1, reason: 'Un-tierable balance: 0.5' }]);
+    // outstanding_bal 0.5 > 0 is active debt, so the citizen still earns Active Participant
+    expect(plan.deltas).toEqual([
+      { citizenId: 'c1', nominalDelta: 5, reason: ACTIVE_PARTICIPANT_REASON, reportId: 1, notify: false },
+    ]);
   });
 
-  it('substitutes the prior balance for a zero-balance item before tiering', () => {
-    const plan = planMonth(
+  it('substitutes the DB prior balance for a zero-balance item before tiering', () => {
+    const plan = planScoring(
       [makePlanItem({ citizenId: 'c1', outstandingBal: 0, originalBal: 8000, tradelineId: 10 })],
       THRESHOLDS,
-      new Map([[10, 3000]]), // prior non-zero -> MICRO, not STANDARD-from-original
+      new Map([[10, 3000]]), // DB prior non-zero -> MICRO, not STANDARD-from-original
+      new Set(),
     );
     expect(plan.scoredLabels).toEqual([{ payment_status: PaymentStatus.ON_TIME, tier: DebtTier.MICRO }]);
     expect(plan.deltas.some(d => d.reason === ACTIVE_PARTICIPANT_REASON)).toBe(false); // zero balance -> not AP
+  });
+
+  it('scores EVERY tierable line item for a citizen (no tier cap)', () => {
+    const items = [
+      makePlanItem({ citizenId: 'c1', outstandingBal: 50000, tradelineId: 1 }), // MAJOR
+      makePlanItem({ citizenId: 'c1', outstandingBal: 10000, tradelineId: 2 }), // STANDARD
+      makePlanItem({ citizenId: 'c1', outstandingBal: 2000, tradelineId: 3 }),  // MICRO
+    ];
+    const plan = planScoring(items, THRESHOLDS, new Map(), new Set());
+    expect(plan.scoredLabels).toHaveLength(3); // all three, no cap
+    const loanDeltas = plan.deltas.filter(d => d.reason !== ACTIVE_PARTICIPANT_REASON);
+    expect(loanDeltas).toHaveLength(3);
+  });
+
+  it('scores four weekly on-time MICRO payments on one tradeline as four +10 deltas', () => {
+    const items = [
+      makePlanItem({ citizenId: 'c1', outstandingBal: 2000, tradelineId: 7 }),
+      makePlanItem({ citizenId: 'c1', outstandingBal: 1500, tradelineId: 7 }),
+      makePlanItem({ citizenId: 'c1', outstandingBal: 1000, tradelineId: 7 }),
+      makePlanItem({ citizenId: 'c1', outstandingBal: 500, tradelineId: 7 }),
+    ];
+    const plan = planScoring(items, THRESHOLDS, new Map(), new Set());
+    const loanDeltas = plan.deltas.filter(d => d.reason !== ACTIVE_PARTICIPANT_REASON);
+    expect(loanDeltas).toHaveLength(4);
+    expect(loanDeltas.every(d => d.nominalDelta === 10)).toBe(true);
+    // AP still once for the citizen
+    expect(plan.deltas.filter(d => d.reason === ACTIVE_PARTICIPANT_REASON)).toHaveLength(1);
+  });
+
+  it('excludes a citizen already awarded AP this month from a second AP', () => {
+    const plan = planScoring(
+      [makePlanItem({ citizenId: 'c1', outstandingBal: 2500, tradelineId: 10 })],
+      THRESHOLDS,
+      new Map(),
+      new Set(['c1']), // c1 already got AP earlier this month
+    );
+    // loan delta still emitted; NO AP delta
+    expect(plan.deltas).toEqual([
+      { citizenId: 'c1', nominalDelta: 10, reason: 'On Time payment (MICRO debt)', reportId: 1, notify: false },
+    ]);
+  });
+
+  it('carries forward the in-batch prior balance for a same-batch zeroing payment', () => {
+    // week 3 ($1,200, MICRO) then week 4 ($0): week 4 tiers against $1,200, not originalBal.
+    const items = [
+      makePlanItem({ id: 1, citizenId: 'c1', outstandingBal: 1200, originalBal: 8000, tradelineId: 5 }),
+      makePlanItem({ id: 2, citizenId: 'c1', outstandingBal: 0, originalBal: 8000, tradelineId: 5 }),
+    ];
+    const plan = planScoring(items, THRESHOLDS, new Map(), new Set());
+    // both tier to MICRO ($1,200 and the carried-forward $1,200); NOT STANDARD ($8,000 original)
+    expect(plan.scoredLabels).toEqual([
+      { payment_status: PaymentStatus.ON_TIME, tier: DebtTier.MICRO },
+      { payment_status: PaymentStatus.ON_TIME, tier: DebtTier.MICRO },
+    ]);
   });
 
   it('attributes AP deterministically regardless of input order', () => {
@@ -274,18 +241,8 @@ describe('planMonth', () => {
       makePlanItem({ id: 30, citizenId: 'c1', outstandingBal: 5000, reportId: 30, tradelineId: 1 }),
       makePlanItem({ id: 10, citizenId: 'c1', outstandingBal: 2000, reportId: 10, tradelineId: 2 }),
     ];
-    const plan = planMonth(items, THRESHOLDS, new Map());
+    const plan = planScoring(items, THRESHOLDS, new Map(), new Set());
     const ap = plan.deltas.find(d => d.reason === ACTIVE_PARTICIPANT_REASON);
-    expect(ap?.reportId).toBe(10); // lowest id wins, not input order
-  });
-
-  it('still applies the tier cap (1 MAJOR + 1 non-MAJOR per citizen)', () => {
-    const items = [
-      makePlanItem({ citizenId: 'c1', outstandingBal: 50000, tradelineId: 1 }), // MAJOR
-      makePlanItem({ citizenId: 'c1', outstandingBal: 10000, tradelineId: 2 }), // STANDARD
-      makePlanItem({ citizenId: 'c1', outstandingBal: 2000, tradelineId: 3 }),  // MICRO (capped out)
-    ];
-    const plan = planMonth(items, THRESHOLDS, new Map());
-    expect(plan.scoredLabels).toHaveLength(2); // MAJOR + STANDARD
+    expect(ap?.reportId).toBe(10); // lowest id wins
   });
 });
