@@ -7,11 +7,11 @@ export interface DebtTierThreshold {
   maxBal: number | null;
 }
 
-export function deriveTier(bal: number, thresholds: DebtTierThreshold[]): DebtTier {
-  const sorted = [...thresholds].sort((a, b) => a.minBal - b.minBal);
-  const match = sorted.find(t => bal >= t.minBal && (t.maxBal === null || bal <= t.maxBal));
-  if (!match) throw new ValidationError(`No debt tier matches balance: ${String(bal)}`);
-  return match.tierName;
+export function deriveTier(bal: number, thresholds: DebtTierThreshold[]): DebtTier | null {
+  if (thresholds.length === 0) throw new ValidationError('No debt tier thresholds configured');
+  const sorted = [...thresholds].sort((a, b) => b.minBal - a.minBal);
+  const match = sorted.find(t => bal >= t.minBal);
+  return match ? match.tierName : null;
 }
 
 export interface ProcessedItem {
@@ -58,6 +58,12 @@ const SBB_POINTS: Record<DebtTier, number> = {
   [DebtTier.MAJOR]: 15,
 };
 
+// Active Participant: a flat per-citizen monthly bonus (PDF Monthly Performance
+// Matrix). Unlike the other rows it is awarded once per citizen rather than per
+// line item, so it is applied in the worker (see selectActiveParticipants), not
+// folded into calculateDelta.
+export const ACTIVE_PARTICIPANT_POINTS = 5;
+
 export function calculateDelta(
   paymentStatus: PaymentStatus,
   tier: DebtTier,
@@ -66,8 +72,6 @@ export function calculateDelta(
   const base = BASE_POINTS[paymentStatus][tier];
   if (paymentStatus !== PaymentStatus.ON_TIME) return base;
   const sbb = qualifiesForSbb ? SBB_POINTS[tier] : 0;
-  // TODO: Add Active Participant bonus (+5) here once eligibility criteria
-  // are defined by Bank of Azalea policy (see spec flag in design doc).
   return base + sbb;
 }
 
@@ -103,4 +107,36 @@ export function applyTierCap(items: ProcessedItem[]): ProcessedItem[] {
   }
 
   return surviving;
+}
+
+export interface ActiveParticipantInput {
+  citizenId: string;
+  outstandingBal: number;
+  reportId: number;
+  notify: boolean;
+}
+
+export interface ActiveParticipantAward {
+  citizenId: string;
+  reportId: number;
+  notify: boolean;
+}
+
+// A citizen earns the Active Participant bonus once per month if they carry any
+// active debt: at least one reported line item with a positive outstanding
+// balance. Fully repaid ($0) loans do not count, matching the policy's "Active
+// Use" principle. Attribution (reportId) is taken from the citizen's first
+// qualifying line item; notify reflects their preference.
+export function selectActiveParticipants(items: ActiveParticipantInput[]): ActiveParticipantAward[] {
+  const byCitizen = new Map<string, ActiveParticipantAward>();
+  for (const item of items) {
+    if (item.outstandingBal > 0 && !byCitizen.has(item.citizenId)) {
+      byCitizen.set(item.citizenId, {
+        citizenId: item.citizenId,
+        reportId: item.reportId,
+        notify: item.notify,
+      });
+    }
+  }
+  return [...byCitizen.values()];
 }

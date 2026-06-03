@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { DebtTier, PaymentStatus } from '@/types/index.js';
-import { applyTierCap, calculateDelta, resolveBalance } from './report-processing-logic.js';
-import type { ProcessedItem } from './report-processing-logic.js';
+import { applyTierCap, calculateDelta, deriveTier, resolveBalance, selectActiveParticipants } from './report-processing-logic.js';
+import type { ActiveParticipantInput, DebtTierThreshold, ProcessedItem } from './report-processing-logic.js';
 
 // --- Fixtures ----------------------------------------------------------------
 
@@ -20,6 +20,27 @@ function makeItem(overrides: Partial<ProcessedItem> & Pick<ProcessedItem, 'citiz
 
 beforeEach(() => {
   _id = 0;
+});
+
+// --- deriveTier --------------------------------------------------------------
+
+const THRESHOLDS: DebtTierThreshold[] = [
+  { tierName: DebtTier.MICRO, minBal: 1, maxBal: 5000 },
+  { tierName: DebtTier.STANDARD, minBal: 5001, maxBal: 24999 },
+  { tierName: DebtTier.MAJOR, minBal: 25000, maxBal: null },
+];
+
+describe('deriveTier', () => {
+  it('MICRO at the floor', () => expect(deriveTier(1, THRESHOLDS)).toBe(DebtTier.MICRO));
+  it('MICRO mid-range', () => expect(deriveTier(2500, THRESHOLDS)).toBe(DebtTier.MICRO));
+  it('STANDARD lower bound', () => expect(deriveTier(5001, THRESHOLDS)).toBe(DebtTier.STANDARD));
+  it('MAJOR lower bound', () => expect(deriveTier(25000, THRESHOLDS)).toBe(DebtTier.MAJOR));
+  it('5000.50 falls to MICRO (lower-bound wins)', () => expect(deriveTier(5000.50, THRESHOLDS)).toBe(DebtTier.MICRO));
+  it('24999.50 falls to STANDARD', () => expect(deriveTier(24999.50, THRESHOLDS)).toBe(DebtTier.STANDARD));
+  it('0.50 is un-tierable (null)', () => expect(deriveTier(0.50, THRESHOLDS)).toBeNull());
+  it('0 is un-tierable (null)', () => expect(deriveTier(0, THRESHOLDS)).toBeNull());
+  it('negative is un-tierable (null)', () => expect(deriveTier(-100, THRESHOLDS)).toBeNull());
+  it('empty thresholds is a config error (throws)', () => expect(() => deriveTier(2500, [])).toThrow());
 });
 
 // --- resolveBalance ----------------------------------------------------------
@@ -141,5 +162,54 @@ describe('applyTierCap', () => {
     const result = applyTierCap(items);
     expect(result).toHaveLength(1);
     expect(result[0]!.id).toBe(1); // STANDARD wins, not the higher-balance MICRO
+  });
+});
+
+// --- selectActiveParticipants ------------------------------------------------
+
+describe('selectActiveParticipants', () => {
+  function apItem(overrides: Partial<ActiveParticipantInput> & Pick<ActiveParticipantInput, 'citizenId' | 'outstandingBal'>): ActiveParticipantInput {
+    return { reportId: 1, notify: false, ...overrides };
+  }
+
+  it('returns empty for no input', () => {
+    expect(selectActiveParticipants([])).toHaveLength(0);
+  });
+
+  it('awards a citizen with a positive outstanding balance', () => {
+    const result = selectActiveParticipants([apItem({ citizenId: 'c1', outstandingBal: 3000 })]);
+    expect(result).toEqual([{ citizenId: 'c1', reportId: 1, notify: false }]);
+  });
+
+  it('does not award a citizen whose only loan is fully repaid ($0)', () => {
+    expect(selectActiveParticipants([apItem({ citizenId: 'c1', outstandingBal: 0 })])).toHaveLength(0);
+  });
+
+  it('awards a citizen once even when they have multiple positive-balance loans', () => {
+    const result = selectActiveParticipants([
+      apItem({ citizenId: 'c1', outstandingBal: 5000, reportId: 10 }),
+      apItem({ citizenId: 'c1', outstandingBal: 2000, reportId: 11 }),
+    ]);
+    expect(result).toHaveLength(1);
+    expect(result[0]!.reportId).toBe(10); // attributed to the first qualifying item
+  });
+
+  it('awards when a citizen has a mix of $0 and positive-balance loans', () => {
+    const result = selectActiveParticipants([
+      apItem({ citizenId: 'c1', outstandingBal: 0, reportId: 10 }),
+      apItem({ citizenId: 'c1', outstandingBal: 4000, reportId: 11 }),
+    ]);
+    expect(result).toHaveLength(1);
+    expect(result[0]!.reportId).toBe(11); // skips the $0 item, attributes to the positive one
+  });
+
+  it('applies independently per citizen and propagates notify', () => {
+    const result = selectActiveParticipants([
+      apItem({ citizenId: 'c1', outstandingBal: 1000, notify: true }),
+      apItem({ citizenId: 'c2', outstandingBal: 0 }),
+      apItem({ citizenId: 'c3', outstandingBal: 9000, notify: false }),
+    ]);
+    expect(result.map(r => r.citizenId)).toEqual(['c1', 'c3']);
+    expect(result.find(r => r.citizenId === 'c1')!.notify).toBe(true);
   });
 });

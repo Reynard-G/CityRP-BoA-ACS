@@ -5,7 +5,21 @@ import { DebtTier, PaymentStatus } from '@/types/index.js';
 import { formatPaymentStatus } from '@/utils/formatters.js';
 import { clampScore } from '@/utils/scoreTier.js';
 
-import { applyTierCap, calculateDelta, deriveTier, DebtTierThreshold, ProcessedItem, resolveBalance } from './report-processing-logic.js';
+import type { PoolClient } from 'pg';
+
+import {
+  ACTIVE_PARTICIPANT_POINTS,
+  ActiveParticipantInput,
+  applyTierCap,
+  calculateDelta,
+  deriveTier,
+  DebtTierThreshold,
+  ProcessedItem,
+  resolveBalance,
+  selectActiveParticipants,
+} from './report-processing-logic.js';
+
+const ACTIVE_PARTICIPANT_REASON = 'Active participant';
 
 const log = logger.child({ component: 'report-processing' });
 
@@ -114,6 +128,40 @@ async function acquireWorkerLock(): Promise<boolean> {
   return rows[0]!.acquired;
 }
 
+// Applies a single score change within an open transaction: clamps the nominal
+// delta against the citizen's current score, records the event (the
+// apply_score_event trigger maintains current_score from effective_delta), and
+// queues a DM if the citizen opted in.
+async function applyScoreDelta(
+  client: PoolClient,
+  params: { citizenId: string; nominalDelta: number; reason: string; reportId: number; notify: boolean },
+): Promise<void> {
+  const { citizenId, nominalDelta, reason, reportId, notify } = params;
+
+  const { rows: [citizenRow] } = await client.query<{ current_score: number }>(
+    'SELECT current_score FROM citizens WHERE id = $1 FOR UPDATE',
+    [citizenId],
+  );
+  if (!citizenRow) throw new Error(`Citizen ${citizenId} not found during score update`);
+
+  const newScore = clampScore(citizenRow.current_score + nominalDelta);
+  const effectiveDelta = newScore - citizenRow.current_score;
+
+  await client.query(
+    `INSERT INTO score_events (citizen_id, nominal_delta, effective_delta, reason, report_id)
+     VALUES ($1, $2, $3, $4, $5)`,
+    [citizenId, nominalDelta, effectiveDelta, reason, reportId],
+  );
+
+  if (notify) {
+    await client.query(
+      `INSERT INTO pending_notifications (citizen_id, delta, new_score, reason)
+       VALUES ($1, $2, $3, $4)`,
+      [citizenId, effectiveDelta, newScore, reason],
+    );
+  }
+}
+
 async function processMonth(month: string, thresholds: DebtTierThreshold[]): Promise<void> {
   const rawItems = await fetchLineItemsForMonth(month);
   if (rawItems.length === 0) {
@@ -147,6 +195,14 @@ async function processMonth(month: string, thresholds: DebtTierThreshold[]): Pro
   const surviving = applyTierCap(processedItems);
   const allIds = rawItems.map(r => r.id);
 
+  const apInputs: ActiveParticipantInput[] = rawItems.map(r => ({
+    citizenId: r.citizen_id,
+    outstandingBal: Number(r.outstanding_bal),
+    reportId: r.report_id,
+    notify: r.notify_on_score_change,
+  }));
+  const activeParticipants = selectActiveParticipants(apInputs);
+
   const scoredLabels: Array<{ payment_status: PaymentStatus; tier: DebtTier }> = [];
 
   const client = await pool.connect();
@@ -157,32 +213,28 @@ async function processMonth(month: string, thresholds: DebtTierThreshold[]): Pro
       const nominalDelta = calculateDelta(item.paymentStatus, item.tier, item.qualifiesForSbb);
       const reason = `${formatPaymentStatus(item.paymentStatus)} payment (${item.tier} debt)`;
 
-      const { rows: [citizenRow] } = await client.query<{ current_score: number }>(
-        'SELECT current_score FROM citizens WHERE id = $1 FOR UPDATE',
-        [item.citizenId],
-      );
-      if (!citizenRow) throw new Error(`Citizen ${item.citizenId} not found during score update`);
-
-      const newScore = clampScore(citizenRow.current_score + nominalDelta);
-      const effectiveDelta = newScore - citizenRow.current_score;
-
-      await client.query(
-        `INSERT INTO score_events (citizen_id, nominal_delta, effective_delta, reason, report_id)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [item.citizenId, nominalDelta, effectiveDelta, reason, item.reportId],
-      );
+      await applyScoreDelta(client, {
+        citizenId: item.citizenId,
+        nominalDelta,
+        reason,
+        reportId: item.reportId,
+        notify: item.notifyOnScoreChange,
+      });
 
       scoredLabels.push({ payment_status: item.paymentStatus, tier: item.tier });
+    }
 
-      // current_score is updated by the apply_score_event trigger; do not write it here.
-
-      if (item.notifyOnScoreChange) {
-        await client.query(
-          `INSERT INTO pending_notifications (citizen_id, delta, new_score, reason)
-           VALUES ($1, $2, $3, $4)`,
-          [item.citizenId, effectiveDelta, newScore, reason],
-        );
-      }
+    // Active Participant: a flat +5 awarded once to each citizen carrying active
+    // debt this month. Applied after the loan events so it clamps against the
+    // post-loan score.
+    for (const ap of activeParticipants) {
+      await applyScoreDelta(client, {
+        citizenId: ap.citizenId,
+        nominalDelta: ACTIVE_PARTICIPANT_POINTS,
+        reason: ACTIVE_PARTICIPANT_REASON,
+        reportId: ap.reportId,
+        notify: ap.notify,
+      });
     }
 
     // Stamp ALL items processed -- including those filtered by the tier cap.
@@ -198,7 +250,13 @@ async function processMonth(month: string, thresholds: DebtTierThreshold[]): Pro
     }
 
     log.info(
-      { month, total: rawItems.length, scored: surviving.length, capped: rawItems.length - surviving.length },
+      {
+        month,
+        total: rawItems.length,
+        scored: surviving.length,
+        capped: rawItems.length - surviving.length,
+        activeParticipants: activeParticipants.length,
+      },
       'Month processed successfully',
     );
   } catch (err) {
