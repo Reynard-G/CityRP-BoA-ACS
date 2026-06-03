@@ -6,7 +6,7 @@ import { clampScore } from '@/utils/scoreTier.js';
 
 import type { PoolClient } from 'pg';
 
-import { DebtTierThreshold, PlanItem, planMonth, ScoreDelta } from './report-processing-logic.js';
+import { ACTIVE_PARTICIPANT_REASON, DebtTierThreshold, PlanItem, planScoring, ScoreDelta } from './report-processing-logic.js';
 
 const log = logger.child({ component: 'report-processing' });
 
@@ -36,14 +36,16 @@ type ThresholdRow = {
 // Queries
 // ---------------------------------------------------------------------------
 
-async function fetchPastMonths(): Promise<string[]> {
+// Every month that has at least one unprocessed line item, including the current month.
+// The worker runs daily and scores incrementally, so the current month is eligible (a
+// weekly payment submitted today is scored tonight rather than deferred to month-end).
+async function fetchMonthsWithUnprocessed(): Promise<string[]> {
   const { rows } = await pool.query<{ month: string }>(
     `SELECT DISTINCT mr.month
      FROM report_line_items rli
      JOIN monthly_reports mr ON mr.id = rli.report_id
      JOIN guilds g            ON g.id = mr.guild_id
      WHERE rli.processed_at IS NULL
-       AND mr.month < to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM')
        AND g.status = 'APPROVED'
      ORDER BY mr.month ASC`,
   );
@@ -75,13 +77,12 @@ async function fetchLineItemsForMonth(month: string): Promise<RawLineItemRow[]> 
   return rows;
 }
 
-// Returns the most recent non-zero outstanding_bal per tradeline from any prior processed
-// month, used to resolve the tier for a zero-balance entry. One query for all tradelines
+// Most recent non-zero outstanding_bal per tradeline from any prior PROCESSED line item
+// (across all months), used to resolve the tier for a zero-balance entry. Ordered by month
+// then created_at then id so the latest processed payment wins. In-batch (same-run) priors
+// are handled separately by planScoring's carry-forward. One query for all tradelines
 // (replaces the previous per-item N+1).
-async function fetchPriorBalances(
-  tradelineIds: number[],
-  beforeMonth: string,
-): Promise<Map<number, number>> {
+async function fetchPriorBalances(tradelineIds: number[]): Promise<Map<number, number>> {
   if (tradelineIds.length === 0) return new Map();
   const { rows } = await pool.query<{ tradeline_id: number; outstanding_bal: string }>(
     `SELECT DISTINCT ON (rli.tradeline_id) rli.tradeline_id, rli.outstanding_bal
@@ -90,9 +91,8 @@ async function fetchPriorBalances(
      WHERE rli.tradeline_id = ANY($1)
        AND rli.outstanding_bal > 0
        AND rli.processed_at IS NOT NULL
-       AND mr.month < $2
-     ORDER BY rli.tradeline_id, mr.month DESC`,
-    [tradelineIds, beforeMonth],
+     ORDER BY rli.tradeline_id, mr.month DESC, rli.created_at DESC, rli.id DESC`,
+    [tradelineIds],
   );
   return new Map(rows.map(r => [r.tradeline_id, Number(r.outstanding_bal)]));
 }
@@ -106,6 +106,21 @@ async function fetchThresholds(): Promise<DebtTierThreshold[]> {
     minBal: Number(r.min_bal),
     maxBal: r.max_bal !== null ? Number(r.max_bal) : null,
   }));
+}
+
+// Citizens who already have an Active Participant score event attributed to this month, so
+// the worker does not award it a second time across the multiple daily runs that now touch
+// a single (still-open) month.
+async function fetchCitizensWithApThisMonth(month: string): Promise<Set<string>> {
+  const { rows } = await pool.query<{ citizen_id: string }>(
+    `SELECT DISTINCT se.citizen_id
+     FROM score_events se
+     JOIN monthly_reports mr ON mr.id = se.report_id
+     WHERE mr.month = $1
+       AND se.reason = $2`,
+    [month, ACTIVE_PARTICIPANT_REASON],
+  );
+  return new Set(rows.map(r => r.citizen_id));
 }
 
 // ---------------------------------------------------------------------------
@@ -173,9 +188,10 @@ async function processMonth(month: string, thresholds: DebtTierThreshold[]): Pro
 
   const items = rawItems.map(decode);
   const zeroBalTradelineIds = items.filter(i => i.outstandingBal === 0).map(i => i.tradelineId);
-  const priorBals = await fetchPriorBalances(zeroBalTradelineIds, month);
+  const priorBals = await fetchPriorBalances(zeroBalTradelineIds);
+  const alreadyAwardedAp = await fetchCitizensWithApThisMonth(month);
 
-  const plan = planMonth(items, thresholds, priorBals);
+  const plan = planScoring(items, thresholds, priorBals, alreadyAwardedAp);
   const allIds = rawItems.map(r => r.id);
 
   const client = await pool.connect();
@@ -190,7 +206,7 @@ async function processMonth(month: string, thresholds: DebtTierThreshold[]): Pro
     // they are surfaced after commit via a warn log + the flagged counter. They are still
     // stamped processed_at below so they cannot resurface and double-award AP.
 
-    // Stamp ALL items processed -- survivors, capped-out items, AND flagged items.
+    // Stamp ALL items processed -- scored items AND flagged items.
     await client.query(
       'UPDATE report_line_items SET processed_at = NOW() WHERE id = ANY($1)',
       [allIds],
@@ -212,7 +228,6 @@ async function processMonth(month: string, thresholds: DebtTierThreshold[]): Pro
         month,
         total: rawItems.length,
         scored: plan.scoredLabels.length,
-        capped: rawItems.length - plan.scoredLabels.length - plan.flagged.length,
         flagged: plan.flagged.length,
         activeParticipants: plan.deltas.length - plan.scoredLabels.length,
       },
@@ -234,7 +249,7 @@ async function run(): Promise<void> {
     return;
   }
 
-  const months = await fetchPastMonths();
+  const months = await fetchMonthsWithUnprocessed();
   log.info({ count: months.length }, 'Report processing worker started');
 
   if (months.length === 0) {
