@@ -1,5 +1,6 @@
 import { DebtTier, PaymentStatus } from '@/types/index.js';
 import { ValidationError } from '@/utils/errors.js';
+import { formatPaymentStatus } from '@/utils/formatters.js';
 
 export interface DebtTierThreshold {
   tierName: DebtTier;
@@ -139,4 +140,113 @@ export function selectActiveParticipants(items: ActiveParticipantInput[]): Activ
     }
   }
   return [...byCitizen.values()];
+}
+
+export const ACTIVE_PARTICIPANT_REASON = 'Active participant';
+
+export interface ScoreDelta {
+  citizenId: string;
+  nominalDelta: number;
+  reason: string;
+  reportId: number;
+  notify: boolean;
+}
+
+export interface FlaggedItem {
+  lineItemId: number;
+  citizenId: string;
+  reportId: number;
+  reason: string;
+}
+
+export interface PlanItem {
+  id: number;
+  reportId: number;
+  tradelineId: number;
+  citizenId: string;
+  paymentStatus: PaymentStatus;
+  outstandingBal: number;
+  originalBal: number;
+  qualifiesForSbb: boolean;
+  notify: boolean;
+}
+
+export interface MonthPlan {
+  deltas: ScoreDelta[];
+  flagged: FlaggedItem[];
+  scoredLabels: Array<{ payment_status: PaymentStatus; tier: DebtTier }>;
+}
+
+// Produces the full ordered list of score changes for one month's line items, plus any
+// items that could not be tiered (flagged, never scored). Loan deltas come first so the
+// per-citizen Active Participant bonus clamps against the post-loan score. Pure: prior
+// balances arrive as a Map so this function performs no I/O.
+export function planMonth(
+  items: PlanItem[],
+  thresholds: DebtTierThreshold[],
+  priorBalByTradeline: Map<number, number>,
+): MonthPlan {
+  const ordered = [...items].sort((a, b) => a.id - b.id);
+
+  const flagged: FlaggedItem[] = [];
+  const tierable: ProcessedItem[] = [];
+
+  for (const item of ordered) {
+    const effectiveBal = resolveBalance(
+      item.outstandingBal,
+      priorBalByTradeline.get(item.tradelineId) ?? null,
+      item.originalBal,
+    );
+    const tier = deriveTier(effectiveBal, thresholds);
+    if (tier === null) {
+      flagged.push({
+        lineItemId: item.id,
+        citizenId: item.citizenId,
+        reportId: item.reportId,
+        reason: `Un-tierable balance: ${String(effectiveBal)}`,
+      });
+      continue;
+    }
+    tierable.push({
+      id: item.id,
+      reportId: item.reportId,
+      citizenId: item.citizenId,
+      paymentStatus: item.paymentStatus,
+      effectiveBal,
+      qualifiesForSbb: item.qualifiesForSbb,
+      tier,
+      notifyOnScoreChange: item.notify,
+    });
+  }
+
+  const scoredLabels: MonthPlan['scoredLabels'] = [];
+  const loanDeltas: ScoreDelta[] = applyTierCap(tierable).map(item => {
+    scoredLabels.push({ payment_status: item.paymentStatus, tier: item.tier });
+    return {
+      citizenId: item.citizenId,
+      nominalDelta: calculateDelta(item.paymentStatus, item.tier, item.qualifiesForSbb),
+      reason: `${formatPaymentStatus(item.paymentStatus)} payment (${item.tier} debt)`,
+      reportId: item.reportId,
+      notify: item.notifyOnScoreChange,
+    };
+  });
+
+  const flaggedIds = new Set(flagged.map(f => f.lineItemId));
+  const apInputs: ActiveParticipantInput[] = ordered
+    .filter(item => !flaggedIds.has(item.id))
+    .map(item => ({
+      citizenId: item.citizenId,
+      outstandingBal: item.outstandingBal,
+      reportId: item.reportId,
+      notify: item.notify,
+    }));
+  const apDeltas: ScoreDelta[] = selectActiveParticipants(apInputs).map(ap => ({
+    citizenId: ap.citizenId,
+    nominalDelta: ACTIVE_PARTICIPANT_POINTS,
+    reason: ACTIVE_PARTICIPANT_REASON,
+    reportId: ap.reportId,
+    notify: ap.notify,
+  }));
+
+  return { deltas: [...loanDeltas, ...apDeltas], flagged, scoredLabels };
 }

@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { DebtTier, PaymentStatus } from '@/types/index.js';
-import { applyTierCap, calculateDelta, deriveTier, resolveBalance, selectActiveParticipants } from './report-processing-logic.js';
-import type { ActiveParticipantInput, DebtTierThreshold, ProcessedItem } from './report-processing-logic.js';
+import { ACTIVE_PARTICIPANT_REASON, applyTierCap, calculateDelta, deriveTier, planMonth, resolveBalance, selectActiveParticipants } from './report-processing-logic.js';
+import type { ActiveParticipantInput, DebtTierThreshold, PlanItem, ProcessedItem } from './report-processing-logic.js';
 
 // --- Fixtures ----------------------------------------------------------------
 
@@ -211,5 +211,81 @@ describe('selectActiveParticipants', () => {
     ]);
     expect(result.map(r => r.citizenId)).toEqual(['c1', 'c3']);
     expect(result.find(r => r.citizenId === 'c1')!.notify).toBe(true);
+  });
+});
+
+// --- planMonth ---------------------------------------------------------------
+
+let _pid = 0;
+function makePlanItem(
+  overrides: Partial<PlanItem> & Pick<PlanItem, 'citizenId' | 'outstandingBal'>,
+): PlanItem {
+  return {
+    id: ++_pid,
+    reportId: 1,
+    tradelineId: 1,
+    paymentStatus: PaymentStatus.ON_TIME,
+    originalBal: 0,
+    qualifiesForSbb: false,
+    notify: false,
+    ...overrides,
+  };
+}
+
+describe('planMonth', () => {
+  beforeEach(() => { _pid = 0; });
+
+  it('emits a loan delta then an AP delta for an on-time borrower with active debt', () => {
+    const plan = planMonth(
+      [makePlanItem({ citizenId: 'c1', outstandingBal: 2500, tradelineId: 10 })],
+      THRESHOLDS,
+      new Map(),
+    );
+    expect(plan.flagged).toHaveLength(0);
+    expect(plan.deltas).toEqual([
+      { citizenId: 'c1', nominalDelta: 10, reason: 'On Time payment (MICRO debt)', reportId: 1, notify: false },
+      { citizenId: 'c1', nominalDelta: 5, reason: ACTIVE_PARTICIPANT_REASON, reportId: 1, notify: false },
+    ]);
+    expect(plan.scoredLabels).toEqual([{ payment_status: PaymentStatus.ON_TIME, tier: DebtTier.MICRO }]);
+  });
+
+  it('flags an un-tierable balance and scores nothing for it', () => {
+    const plan = planMonth(
+      [makePlanItem({ id: 7, citizenId: 'c1', outstandingBal: 0.5, tradelineId: 10 })],
+      THRESHOLDS,
+      new Map(),
+    );
+    expect(plan.deltas).toHaveLength(0);
+    expect(plan.flagged).toEqual([{ lineItemId: 7, citizenId: 'c1', reportId: 1, reason: 'Un-tierable balance: 0.5' }]);
+  });
+
+  it('substitutes the prior balance for a zero-balance item before tiering', () => {
+    const plan = planMonth(
+      [makePlanItem({ citizenId: 'c1', outstandingBal: 0, originalBal: 8000, tradelineId: 10 })],
+      THRESHOLDS,
+      new Map([[10, 3000]]), // prior non-zero -> MICRO, not STANDARD-from-original
+    );
+    expect(plan.scoredLabels).toEqual([{ payment_status: PaymentStatus.ON_TIME, tier: DebtTier.MICRO }]);
+    expect(plan.deltas.some(d => d.reason === ACTIVE_PARTICIPANT_REASON)).toBe(false); // zero balance -> not AP
+  });
+
+  it('attributes AP deterministically regardless of input order', () => {
+    const items = [
+      makePlanItem({ id: 30, citizenId: 'c1', outstandingBal: 5000, reportId: 30, tradelineId: 1 }),
+      makePlanItem({ id: 10, citizenId: 'c1', outstandingBal: 2000, reportId: 10, tradelineId: 2 }),
+    ];
+    const plan = planMonth(items, THRESHOLDS, new Map());
+    const ap = plan.deltas.find(d => d.reason === ACTIVE_PARTICIPANT_REASON);
+    expect(ap?.reportId).toBe(10); // lowest id wins, not input order
+  });
+
+  it('still applies the tier cap (1 MAJOR + 1 non-MAJOR per citizen)', () => {
+    const items = [
+      makePlanItem({ citizenId: 'c1', outstandingBal: 50000, tradelineId: 1 }), // MAJOR
+      makePlanItem({ citizenId: 'c1', outstandingBal: 10000, tradelineId: 2 }), // STANDARD
+      makePlanItem({ citizenId: 'c1', outstandingBal: 2000, tradelineId: 3 }),  // MICRO (capped out)
+    ];
+    const plan = planMonth(items, THRESHOLDS, new Map());
+    expect(plan.scoredLabels).toHaveLength(2); // MAJOR + STANDARD
   });
 });
