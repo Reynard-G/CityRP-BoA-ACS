@@ -21,6 +21,12 @@ export const scoreEventsTotal = new Counter({
   registers: [registry],
 });
 
+export const reportLineItemsFlaggedTotal = new Counter({
+  name: 'acs_report_line_items_flagged_total',
+  help: 'Line items skipped by the worker due to an un-tierable balance',
+  registers: [registry],
+});
+
 export const hardInquiriesTotal = new Counter({
   name: 'acs_hard_inquiries_total',
   help: 'Hard inquiries recorded via /score inquiry',
