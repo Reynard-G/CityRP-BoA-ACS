@@ -1,6 +1,7 @@
 import pool from '@/db/client.js';
 import logger, { shutdownLogger } from '@/logger.js';
 import { errorsTotal } from '@/metrics.js';
+import { ScoreEventType } from '@/types/index.js';
 import { clampScore } from '@/utils/scoreTier.js';
 
 const log = logger.child({ component: 'inquiry-expiry' });
@@ -54,9 +55,9 @@ async function run(): Promise<void> {
       const effectiveDelta = newScore - citizenRow.current_score;
 
       await client.query(
-        `INSERT INTO score_events (citizen_id, nominal_delta, effective_delta, reason)
-         VALUES ($1, $2, $3, 'Hard inquiry restored')`,
-        [inquiry.citizen_id, INQUIRY_RESTORE_DELTA, effectiveDelta],
+        `INSERT INTO score_events (citizen_id, nominal_delta, effective_delta, event_type, reason)
+         VALUES ($1, $2, $3, $4, 'Hard inquiry restored')`,
+        [inquiry.citizen_id, INQUIRY_RESTORE_DELTA, effectiveDelta, ScoreEventType.INQUIRY_RESTORE],
       );
       // current_score is updated by the apply_score_event trigger; do not write it here.
 

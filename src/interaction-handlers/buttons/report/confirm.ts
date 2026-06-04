@@ -87,7 +87,7 @@ export class ReportConfirmButton extends InteractionHandler {
     }
 
     const reportRecord = await getOrCreateReport(guildId, month);
-    const lineItem = await insertLineItem(
+    await insertLineItem(
       reportRecord.id,
       tradelineId,
       userId,
@@ -95,19 +95,6 @@ export class ReportConfirmButton extends InteractionHandler {
       outstandingBal,
       qualifiesSbb,
     );
-
-    if (!lineItem) {
-      await interaction.followUp({
-        flags: MessageFlags.Ephemeral,
-        embeds: [
-          warningEmbed(
-            'Already Submitted',
-            'A report for this tradeline has already been submitted this month.',
-          ),
-        ],
-      });
-      return;
-    }
 
     logger.info(
       { reportId: reportRecord.id, guildId, submittedBy: userId, month, tradelineId },

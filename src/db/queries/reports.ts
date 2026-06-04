@@ -119,16 +119,15 @@ export async function insertLineItem(
   paymentStatus: PaymentStatus,
   outstandingBal: number,
   qualifiesForSbb: boolean,
-): Promise<ReportLineItem | null> {
+): Promise<ReportLineItem> {
   const result = await pool.query<LineItemRow>(
     `INSERT INTO report_line_items
        (report_id, tradeline_id, submitted_by, payment_status, outstanding_bal, qualifies_for_sbb)
      VALUES ($1, $2, $3, $4, $5, $6)
-     ON CONFLICT (report_id, tradeline_id) DO NOTHING
      RETURNING *`,
     [reportId, tradelineId, submittedBy, paymentStatus, outstandingBal, qualifiesForSbb],
   );
-  return result.rows[0] ? rowToLineItem(result.rows[0]) : null;
+  return rowToLineItem(result.rows[0]!);
 }
 
 export async function getLineItemsByReport(reportId: number): Promise<ReportLineItem[]> {

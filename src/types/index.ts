@@ -18,6 +18,18 @@ export enum DebtTier {
   MAJOR = 'MAJOR',
 }
 
+// Machine-readable discriminator for a score_events row. This is the semantic key
+// (e.g. Active Participant idempotency matches on ACTIVE_PARTICIPANT); score_events.reason
+// is free-text display copy and must never be queried on. Mirrors the score_event_type
+// Postgres ENUM in schema.sql.
+export enum ScoreEventType {
+  LOAN = 'LOAN',
+  ACTIVE_PARTICIPANT = 'ACTIVE_PARTICIPANT',
+  MANUAL_ADJUST = 'MANUAL_ADJUST',
+  INQUIRY = 'INQUIRY',
+  INQUIRY_RESTORE = 'INQUIRY_RESTORE',
+}
+
 export interface Citizen {
   id: string;
   username: string;

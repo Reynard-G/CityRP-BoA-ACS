@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { DebtTier, PaymentStatus } from '@/types/index.js';
+import { DebtTier, PaymentStatus, ScoreEventType } from '@/types/index.js';
 import { ACTIVE_PARTICIPANT_REASON, calculateDelta, deriveTier, planScoring, resolveBalance, selectActiveParticipants } from './report-processing-logic.js';
 import type { ActiveParticipantInput, DebtTierThreshold, PlanItem } from './report-processing-logic.js';
 
@@ -150,8 +150,8 @@ describe('planScoring', () => {
     );
     expect(plan.flagged).toHaveLength(0);
     expect(plan.deltas).toEqual([
-      { citizenId: 'c1', nominalDelta: 10, reason: 'On Time payment (MICRO debt)', reportId: 1, notify: false },
-      { citizenId: 'c1', nominalDelta: 5, reason: ACTIVE_PARTICIPANT_REASON, reportId: 1, notify: false },
+      { citizenId: 'c1', nominalDelta: 10, eventType: ScoreEventType.LOAN, reason: 'On Time payment (MICRO debt)', reportId: 1, notify: false },
+      { citizenId: 'c1', nominalDelta: 5, eventType: ScoreEventType.ACTIVE_PARTICIPANT, reason: ACTIVE_PARTICIPANT_REASON, reportId: 1, notify: false },
     ]);
     expect(plan.scoredLabels).toEqual([{ payment_status: PaymentStatus.ON_TIME, tier: DebtTier.MICRO }]);
   });
@@ -167,7 +167,7 @@ describe('planScoring', () => {
     expect(plan.flagged).toEqual([{ lineItemId: 7, citizenId: 'c1', reportId: 1, reason: 'Un-tierable balance: 0.5' }]);
     // outstanding_bal 0.5 > 0 is active debt, so the citizen still earns Active Participant
     expect(plan.deltas).toEqual([
-      { citizenId: 'c1', nominalDelta: 5, reason: ACTIVE_PARTICIPANT_REASON, reportId: 1, notify: false },
+      { citizenId: 'c1', nominalDelta: 5, eventType: ScoreEventType.ACTIVE_PARTICIPANT, reason: ACTIVE_PARTICIPANT_REASON, reportId: 1, notify: false },
     ]);
   });
 
@@ -218,7 +218,7 @@ describe('planScoring', () => {
     );
     // loan delta still emitted; NO AP delta
     expect(plan.deltas).toEqual([
-      { citizenId: 'c1', nominalDelta: 10, reason: 'On Time payment (MICRO debt)', reportId: 1, notify: false },
+      { citizenId: 'c1', nominalDelta: 10, eventType: ScoreEventType.LOAN, reason: 'On Time payment (MICRO debt)', reportId: 1, notify: false },
     ]);
   });
 

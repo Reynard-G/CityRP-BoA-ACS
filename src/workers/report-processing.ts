@@ -1,12 +1,12 @@
 import pool from '@/db/client.js';
 import logger, { shutdownLogger } from '@/logger.js';
 import { errorsTotal, reportLineItemsFlaggedTotal, reportProcessingRuns, scoreEventsTotal } from '@/metrics.js';
-import { DebtTier, PaymentStatus } from '@/types/index.js';
+import { DebtTier, PaymentStatus, ScoreEventType } from '@/types/index.js';
 import { clampScore } from '@/utils/scoreTier.js';
 
 import type { PoolClient } from 'pg';
 
-import { ACTIVE_PARTICIPANT_REASON, DebtTierThreshold, PlanItem, planScoring, ScoreDelta } from './report-processing-logic.js';
+import { DebtTierThreshold, PlanItem, planScoring, ScoreDelta } from './report-processing-logic.js';
 
 const log = logger.child({ component: 'report-processing' });
 
@@ -117,8 +117,8 @@ async function fetchCitizensWithApThisMonth(month: string): Promise<Set<string>>
      FROM score_events se
      JOIN monthly_reports mr ON mr.id = se.report_id
      WHERE mr.month = $1
-       AND se.reason = $2`,
-    [month, ACTIVE_PARTICIPANT_REASON],
+       AND se.event_type = $2`,
+    [month, ScoreEventType.ACTIVE_PARTICIPANT],
   );
   return new Set(rows.map(r => r.citizen_id));
 }
@@ -139,7 +139,7 @@ async function acquireWorkerLock(): Promise<boolean> {
 // apply_score_event trigger maintains current_score from effective_delta), and
 // queues a DM if the citizen opted in.
 async function applyScoreDelta(client: PoolClient, delta: ScoreDelta): Promise<void> {
-  const { citizenId, nominalDelta, reason, reportId, notify } = delta;
+  const { citizenId, nominalDelta, eventType, reason, reportId, notify } = delta;
 
   const { rows: [citizenRow] } = await client.query<{ current_score: number }>(
     'SELECT current_score FROM citizens WHERE id = $1 FOR UPDATE',
@@ -151,9 +151,9 @@ async function applyScoreDelta(client: PoolClient, delta: ScoreDelta): Promise<v
   const effectiveDelta = newScore - citizenRow.current_score;
 
   await client.query(
-    `INSERT INTO score_events (citizen_id, nominal_delta, effective_delta, reason, report_id)
-     VALUES ($1, $2, $3, $4, $5)`,
-    [citizenId, nominalDelta, effectiveDelta, reason, reportId],
+    `INSERT INTO score_events (citizen_id, nominal_delta, effective_delta, event_type, reason, report_id)
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+    [citizenId, nominalDelta, effectiveDelta, eventType, reason, reportId],
   );
 
   if (notify) {

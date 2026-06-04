@@ -2,6 +2,7 @@
 CREATE TYPE debt_tier AS ENUM ('MICRO', 'STANDARD', 'MAJOR');
 CREATE TYPE payment_status AS ENUM ('ON_TIME', 'LATE', 'DEFAULT');
 CREATE TYPE guild_status AS ENUM ('PENDING', 'APPROVED', 'REJECTED');
+CREATE TYPE score_event_type AS ENUM ('LOAN', 'ACTIVE_PARTICIPANT', 'MANUAL_ADJUST', 'INQUIRY', 'INQUIRY_RESTORE');
 
 -- Registered bank guilds
 CREATE TABLE guilds (
@@ -44,7 +45,8 @@ CREATE TABLE score_events (
   citizen_id   TEXT NOT NULL REFERENCES citizens(id),
   nominal_delta    INT NOT NULL,  -- requested change before clamp to [SCORE_MIN, SCORE_MAX]
   effective_delta  INT NOT NULL,  -- actually applied; projection == STARTING_SCORE + SUM(effective_delta)
-  reason       TEXT NOT NULL,            -- e.g. 'ON_TIME_MAJOR', 'DEFAULT_MICRO', 'MANUAL_ADJUST'
+  event_type   score_event_type NOT NULL, -- machine discriminator; query ON THIS, not reason
+  reason       TEXT NOT NULL,            -- free-text display copy (shown in score-history card)
   report_id    INT,                      -- FK to monthly_reports; NULL for manual adjustments
   adjusted_by  TEXT,                     -- Governor Discord ID; only set for manual adjustments
   created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -71,8 +73,9 @@ CREATE TABLE report_line_items (
   -- debt_tier is DERIVED at process time from outstanding_bal + thresholds table
   -- do NOT store it here -- avoids stale data if thresholds change before processing
   processed_at      TIMESTAMPTZ,         -- NULL until the nightly worker scores this item
-  created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE(report_id, tradeline_id)
+  created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  -- No UNIQUE(report_id, tradeline_id): a tradeline may be reported multiple times per
+  -- month (e.g. weekly payments), each line item scored independently.
 );
 
 -- Hard credit inquiries

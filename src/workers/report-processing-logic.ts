@@ -1,4 +1,4 @@
-import { DebtTier, PaymentStatus } from '@/types/index.js';
+import { DebtTier, PaymentStatus, ScoreEventType } from '@/types/index.js';
 import { ValidationError } from '@/utils/errors.js';
 import { formatPaymentStatus } from '@/utils/formatters.js';
 
@@ -102,6 +102,7 @@ export const ACTIVE_PARTICIPANT_REASON = 'Active participant';
 export interface ScoreDelta {
   citizenId: string;
   nominalDelta: number;
+  eventType: ScoreEventType;
   reason: string;
   reportId: number;
   notify: boolean;
@@ -185,6 +186,7 @@ export function planScoring(
     loanDeltas.push({
       citizenId: item.citizenId,
       nominalDelta: calculateDelta(item.paymentStatus, tier, item.qualifiesForSbb),
+      eventType: ScoreEventType.LOAN,
       reason: `${formatPaymentStatus(item.paymentStatus)} payment (${tier} debt)`,
       reportId: item.reportId,
       notify: item.notify,
@@ -207,6 +209,7 @@ export function planScoring(
   const apDeltas: ScoreDelta[] = selectActiveParticipants(apInputs).map(ap => ({
     citizenId: ap.citizenId,
     nominalDelta: ACTIVE_PARTICIPANT_POINTS,
+    eventType: ScoreEventType.ACTIVE_PARTICIPANT,
     reason: ACTIVE_PARTICIPANT_REASON,
     reportId: ap.reportId,
     notify: ap.notify,

@@ -3,6 +3,7 @@ import type { PoolClient } from 'pg';
 
 import pool from '@/db/client.js';
 import { clampScore } from '@/utils/scoreTier.js';
+import { ScoreEventType } from '@/types/index.js';
 import type { PendingNotification, ScoreEvent } from '@/types/index.js';
 
 type ScoreEventRow = {
@@ -154,9 +155,9 @@ export async function applyScoreAdjustment(
     const effectiveDelta = newScore - oldScore;
 
     await client.query(
-      `INSERT INTO score_events (citizen_id, nominal_delta, effective_delta, reason, report_id, adjusted_by)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [citizenId, nominalDelta, effectiveDelta, reason, reportId, adjustedBy],
+      `INSERT INTO score_events (citizen_id, nominal_delta, effective_delta, event_type, reason, report_id, adjusted_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [citizenId, nominalDelta, effectiveDelta, ScoreEventType.MANUAL_ADJUST, reason, reportId, adjustedBy],
     );
     // current_score is updated by the apply_score_event trigger; do not write it here.
 
@@ -195,9 +196,9 @@ export async function applyHardInquiry(
     const expiresAt = DateTime.fromJSDate(rows[0].expires_at);
 
     await client.query(
-      `INSERT INTO score_events (citizen_id, nominal_delta, effective_delta, reason, report_id, adjusted_by)
-       VALUES ($1, $2, $3, 'Hard inquiry', NULL, NULL)`,
-      [citizenId, HARD_INQUIRY_DELTA, effectiveDelta],
+      `INSERT INTO score_events (citizen_id, nominal_delta, effective_delta, event_type, reason, report_id, adjusted_by)
+       VALUES ($1, $2, $3, $4, 'Hard inquiry', NULL, NULL)`,
+      [citizenId, HARD_INQUIRY_DELTA, effectiveDelta, ScoreEventType.INQUIRY],
     );
     // current_score is updated by the apply_score_event trigger; do not write it here.
 
