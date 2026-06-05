@@ -1,53 +1,102 @@
+// ── Grafana Cloud write endpoints ──────────────────────────────────────────
+prometheus.remote_write "metrics_service" {
+  endpoint {
+    url = env("GC_PROM_URL")
+    basic_auth {
+      username = env("GC_PROM_USER")
+      password = env("GC_TOKEN")
+    }
+  }
+}
+
+loki.write "grafana_cloud_loki" {
+  endpoint {
+    url = env("GC_LOKI_URL")
+    basic_auth {
+      username = env("GC_LOKI_USER")
+      password = env("GC_TOKEN")
+    }
+  }
+}
+
+// ── Alloy self-monitoring (integrations/alloy-check) ───────────────────────
+prometheus.exporter.self "alloy_check" { }
+
+discovery.relabel "alloy_check" {
+  targets = prometheus.exporter.self.alloy_check.targets
+
+  rule {
+    target_label = "instance"
+    replacement  = constants.hostname
+  }
+
+  rule {
+    target_label = "alloy_hostname"
+    replacement  = constants.hostname
+  }
+
+  rule {
+    target_label = "job"
+    replacement  = "integrations/alloy-check"
+  }
+}
+
+prometheus.scrape "alloy_check" {
+  targets         = discovery.relabel.alloy_check.output
+  forward_to      = [prometheus.relabel.alloy_check.receiver]
+  scrape_interval = "60s"
+}
+
+prometheus.relabel "alloy_check" {
+  forward_to = [prometheus.remote_write.metrics_service.receiver]
+
+  rule {
+    source_labels = ["__name__"]
+    regex         = "(prometheus_target_sync_length_seconds_sum|prometheus_target_scrapes_.*|prometheus_target_interval.*|prometheus_sd_discovered_targets|alloy_build.*|prometheus_remote_write_wal_samples_appended_total|process_start_time_seconds)"
+    action        = "keep"
+  }
+}
+
+// ── PostgreSQL integration (integrations/postgres_exporter) ─────────────────
+// Stable instance label: Railway container hostnames are ephemeral and would
+// fragment the dashboard's instance series across redeploys.
+prometheus.exporter.postgres "integrations_postgres_exporter" {
+  data_source_names  = [env("MONITOR_DATABASE_URL")]
+  enabled_collectors = ["database", "locks", "long_running_transactions", "postmaster", "replication", "stat_bgwriter", "stat_database", "stat_statements", "stat_user_tables", "statio_user_indexes"]
+}
+
+discovery.relabel "integrations_postgres_exporter" {
+  targets = prometheus.exporter.postgres.integrations_postgres_exporter.targets
+
+  rule {
+    target_label = "instance"
+    replacement  = "boa-postgres"
+  }
+
+  rule {
+    target_label = "job"
+    replacement  = "integrations/postgres_exporter"
+  }
+}
+
+prometheus.scrape "integrations_postgres_exporter" {
+  targets         = discovery.relabel.integrations_postgres_exporter.output
+  forward_to      = [prometheus.remote_write.metrics_service.receiver]
+  job_name        = "integrations/postgres_exporter"
+  scrape_interval = "60s"
+}
+
+// ── Bot application metrics ────────────────────────────────────────────────
 prometheus.scrape "acs_bot" {
   targets = [{
     __address__ = env("BOT_METRICS_ADDR"),
   }]
-  forward_to      = [prometheus.remote_write.mimir.receiver]
+  forward_to      = [prometheus.remote_write.metrics_service.receiver]
   scrape_interval = "30s"
   metrics_path    = "/metrics"
 }
 
-prometheus.exporter.postgres "main" {
-  data_source_names = [env("DATABASE_URL")]
-
-  // enabled_collectors REPLACES the default set, so every collector the
-  // dashboard needs must be listed explicitly. locks and stat_activity are
-  // intentionally omitted: those metrics come from postgres_queries.yaml
-  // instead, and enabling the collectors too would emit duplicate series.
-  enabled_collectors = [
-    "database",
-    "stat_database",
-    "stat_bgwriter",
-    "stat_user_tables",
-    "statio_user_indexes",
-    "stat_statements",
-    "long_running_transactions",
-    "postmaster",
-  ]
-
-  custom_queries_config_path = "/etc/alloy/postgres_queries.yaml"
-}
-
-discovery.relabel "postgres" {
-  targets = prometheus.exporter.postgres.main.targets
-  rule {
-    target_label = "job"
-    replacement  = "postgres"
-  }
-}
-
-prometheus.scrape "postgres" {
-  targets         = discovery.relabel.postgres.output
-  forward_to      = [prometheus.remote_write.mimir.receiver]
-  scrape_interval = "30s"
-}
-
-prometheus.remote_write "mimir" {
-  endpoint {
-    url = env("MIMIR_REMOTE_WRITE_URL")
-  }
-}
-
+// ── Application logs via OTLP → Grafana Cloud Loki ─────────────────────────
 otelcol.receiver.otlp "apps" {
   http {
     endpoint = "0.0.0.0:4318"
@@ -76,11 +125,5 @@ otelcol.processor.batch "default" {
 }
 
 otelcol.exporter.loki "default" {
-  forward_to = [loki.write.default.receiver]
-}
-
-loki.write "default" {
-  endpoint {
-    url = env("LOKI_PUSH_URL")
-  }
+  forward_to = [loki.write.grafana_cloud_loki.receiver]
 }
