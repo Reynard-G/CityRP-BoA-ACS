@@ -1,63 +1,24 @@
+import { and, asc, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import { DateTime } from 'luxon';
-import type { PoolClient } from 'pg';
 
-import pool from '@/db/client.js';
-import { clampScore } from '@/utils/scoreTier.js';
+import { db } from '@/db/client.js';
+import { citizens, hardInquiries, pendingNotifications, scoreEvents } from '@/db/schema.js';
 import { ScoreEventType } from '@/types/index.js';
 import type { PendingNotification, ScoreEvent } from '@/types/index.js';
-
-type ScoreEventRow = {
-  id: number;
-  citizen_id: string;
-  nominal_delta: number;
-  effective_delta: number;
-  reason: string;
-  report_id: number | null;
-  adjusted_by: string | null;
-  created_at: Date;
-};
-
-type PendingNotificationRow = {
-  id: number;
-  citizen_id: string;
-  delta: number;
-  new_score: number;
-  reason: string;
-  created_at: Date;
-};
-
-function rowToScoreEvent(row: ScoreEventRow): ScoreEvent {
-  return {
-    id: row.id,
-    citizenId: row.citizen_id,
-    nominalDelta: row.nominal_delta,
-    effectiveDelta: row.effective_delta,
-    reason: row.reason,
-    reportId: row.report_id,
-    adjustedBy: row.adjusted_by,
-    createdAt: DateTime.fromJSDate(row.created_at),
-  };
-}
-
-function rowToPendingNotification(row: PendingNotificationRow): PendingNotification {
-  return {
-    id: row.id,
-    citizenId: row.citizen_id,
-    delta: row.delta,
-    newScore: row.new_score,
-    reason: row.reason,
-    createdAt: DateTime.fromJSDate(row.created_at),
-  };
-}
+import { clampScore } from '@/utils/scoreTier.js';
 
 export async function getActiveHardInquiryCount(citizenId: string): Promise<number> {
-  const result = await pool.query<{ count: string }>(
-    `SELECT COUNT(*) AS count FROM hard_inquiries
-     WHERE citizen_id = $1 AND restored = FALSE AND expires_at > NOW()`,
-    [citizenId],
-  );
-
-  return parseInt(result.rows[0].count, 10);
+  const [row] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(hardInquiries)
+    .where(
+      and(
+        eq(hardInquiries.citizenId, citizenId),
+        eq(hardInquiries.restored, false),
+        gt(hardInquiries.expiresAt, sql`now()`),
+      ),
+    );
+  return row?.count ?? 0;
 }
 
 export async function insertPendingNotification(
@@ -66,28 +27,16 @@ export async function insertPendingNotification(
   newScore: number,
   reason: string,
 ): Promise<void> {
-  await pool.query(
-    `INSERT INTO pending_notifications (citizen_id, delta, new_score, reason)
-     VALUES ($1, $2, $3, $4)`,
-    [citizenId, delta, newScore, reason],
-  );
+  await db.insert(pendingNotifications).values({ citizenId, delta, newScore, reason });
 }
 
 export async function getPendingNotificationById(id: number): Promise<PendingNotification | null> {
-  const result = await pool.query<PendingNotificationRow>(
-    'SELECT * FROM pending_notifications WHERE id = $1',
-    [id],
-  );
-
-  return result.rows[0] ? rowToPendingNotification(result.rows[0]) : null;
+  const [row] = await db.select().from(pendingNotifications).where(eq(pendingNotifications.id, id));
+  return row ?? null;
 }
 
 export async function getPendingNotifications(): Promise<PendingNotification[]> {
-  const result = await pool.query<PendingNotificationRow>(
-    'SELECT * FROM pending_notifications ORDER BY created_at',
-  );
-
-  return result.rows.map(rowToPendingNotification);
+  return db.select().from(pendingNotifications).orderBy(asc(pendingNotifications.createdAt));
 }
 
 export async function getScoreHistoryWithCount(
@@ -95,46 +44,36 @@ export async function getScoreHistoryWithCount(
   limit: number,
   offset: number,
 ): Promise<{ events: ScoreEvent[]; total: number }> {
-  const result = await pool.query<ScoreEventRow & { total_count: string }>(
-    `SELECT *, COUNT(*) OVER() AS total_count
-     FROM score_events
-     WHERE citizen_id = $1
-     ORDER BY created_at DESC
-     LIMIT $2 OFFSET $3`,
-    [citizenId, limit, offset],
-  );
-  const total = result.rows.length > 0 ? parseInt(result.rows[0].total_count, 10) : 0;
-  
-  return { events: result.rows.map(rowToScoreEvent), total };
+  const rows = await db
+    .select({
+      id: scoreEvents.id,
+      citizenId: scoreEvents.citizenId,
+      nominalDelta: scoreEvents.nominalDelta,
+      effectiveDelta: scoreEvents.effectiveDelta,
+      eventType: scoreEvents.eventType,
+      reason: scoreEvents.reason,
+      reportId: scoreEvents.reportId,
+      adjustedBy: scoreEvents.adjustedBy,
+      createdAt: scoreEvents.createdAt,
+      totalCount: sql<string>`count(*) over()`,
+    })
+    .from(scoreEvents)
+    .where(eq(scoreEvents.citizenId, citizenId))
+    .orderBy(desc(scoreEvents.createdAt))
+    .limit(limit)
+    .offset(offset);
+
+  const total = rows.length > 0 ? Number(rows[0].totalCount) : 0;
+  const events = rows.map(({ totalCount: _omit, ...e }) => e) as ScoreEvent[];
+  return { events, total };
 }
 
 export async function deletePendingNotifications(ids: number[]): Promise<void> {
   if (ids.length === 0) return;
-  
-  await pool.query('DELETE FROM pending_notifications WHERE id = ANY($1)', [ids]);
+  await db.delete(pendingNotifications).where(inArray(pendingNotifications.id, ids));
 }
 
-async function withTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const result = await fn(client);
-    await client.query('COMMIT');
-
-    return result;
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
-}
-
-type ScoreAdjustmentResult = {
-  oldScore: number;
-  newScore: number;
-  effectiveDelta: number;
-};
+type ScoreAdjustmentResult = { oldScore: number; newScore: number; effectiveDelta: number };
 
 export async function applyScoreAdjustment(
   citizenId: string,
@@ -143,22 +82,27 @@ export async function applyScoreAdjustment(
   reportId: number | null,
   adjustedBy: string | null,
 ): Promise<ScoreAdjustmentResult> {
-  return withTransaction(async client => {
-    const { rows: [citizenRow] } = await client.query<{ current_score: number }>(
-      'SELECT current_score FROM citizens WHERE id = $1 FOR UPDATE',
-      [citizenId],
-    );
+  return db.transaction(async tx => {
+    const [citizenRow] = await tx
+      .select({ currentScore: citizens.currentScore })
+      .from(citizens)
+      .where(eq(citizens.id, citizenId))
+      .for('update');
     if (!citizenRow) throw new Error(`Citizen ${citizenId} not found during score adjustment`);
 
-    const oldScore = citizenRow.current_score;
+    const oldScore = citizenRow.currentScore;
     const newScore = clampScore(oldScore + nominalDelta);
     const effectiveDelta = newScore - oldScore;
 
-    await client.query(
-      `INSERT INTO score_events (citizen_id, nominal_delta, effective_delta, event_type, reason, report_id, adjusted_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [citizenId, nominalDelta, effectiveDelta, ScoreEventType.MANUAL_ADJUST, reason, reportId, adjustedBy],
-    );
+    await tx.insert(scoreEvents).values({
+      citizenId,
+      nominalDelta,
+      effectiveDelta,
+      eventType: ScoreEventType.MANUAL_ADJUST,
+      reason,
+      reportId,
+      adjustedBy,
+    });
     // current_score is updated by the apply_score_event trigger; do not write it here.
 
     return { oldScore, newScore, effectiveDelta };
@@ -174,34 +118,32 @@ type HardInquiryResult = {
 
 const HARD_INQUIRY_DELTA = -5;
 
-export async function applyHardInquiry(
-  citizenId: string,
-  guildId: string,
-): Promise<HardInquiryResult> {
-  return withTransaction(async client => {
-    const { rows: [citizenRow] } = await client.query<{ current_score: number }>(
-      'SELECT current_score FROM citizens WHERE id = $1 FOR UPDATE',
-      [citizenId],
-    );
+export async function applyHardInquiry(citizenId: string, guildId: string): Promise<HardInquiryResult> {
+  return db.transaction(async tx => {
+    const [citizenRow] = await tx
+      .select({ currentScore: citizens.currentScore })
+      .from(citizens)
+      .where(eq(citizens.id, citizenId))
+      .for('update');
     if (!citizenRow) throw new Error(`Citizen ${citizenId} not found during hard inquiry`);
 
-    const oldScore = citizenRow.current_score;
+    const oldScore = citizenRow.currentScore;
     const newScore = clampScore(oldScore + HARD_INQUIRY_DELTA);
     const effectiveDelta = newScore - oldScore;
 
-    const { rows } = await client.query<{ expires_at: Date }>(
-      `INSERT INTO hard_inquiries (citizen_id, guild_id) VALUES ($1, $2) RETURNING expires_at`,
-      [citizenId, guildId],
-    );
-    const expiresAt = DateTime.fromJSDate(rows[0].expires_at);
+    const [inq] = await tx
+      .insert(hardInquiries)
+      .values({ citizenId, guildId })
+      .returning({ expiresAt: hardInquiries.expiresAt });
 
-    await client.query(
-      `INSERT INTO score_events (citizen_id, nominal_delta, effective_delta, event_type, reason, report_id, adjusted_by)
-       VALUES ($1, $2, $3, $4, 'Hard inquiry', NULL, NULL)`,
-      [citizenId, HARD_INQUIRY_DELTA, effectiveDelta, ScoreEventType.INQUIRY],
-    );
-    // current_score is updated by the apply_score_event trigger; do not write it here.
+    await tx.insert(scoreEvents).values({
+      citizenId,
+      nominalDelta: HARD_INQUIRY_DELTA,
+      effectiveDelta,
+      eventType: ScoreEventType.INQUIRY,
+      reason: 'Hard inquiry',
+    });
 
-    return { expiresAt, oldScore, newScore, effectiveDelta };
+    return { expiresAt: inq.expiresAt, oldScore, newScore, effectiveDelta };
   });
 }

@@ -1,80 +1,85 @@
-import pool from '@/db/client.js';
-import logger, { shutdownLogger } from '@/logger.js';
-import { errorsTotal, reportLineItemsFlaggedTotal, reportProcessingRuns, scoreEventsTotal } from '@/metrics.js';
-import { DebtTier, PaymentStatus, ScoreEventType } from '@/types/index.js';
-import { clampScore } from '@/utils/scoreTier.js';
+import { and, desc, eq, gt, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 
-import type { PoolClient } from 'pg';
+import pool, { db } from '@/db/client.js';
+import {
+  citizens,
+  debtTierThresholds,
+  guilds,
+  monthlyReports,
+  pendingNotifications,
+  reportLineItems,
+  scoreEvents,
+  tradelines,
+} from '@/db/schema.js';
+import logger, { shutdownLogger } from '@/logger.js';
+import {
+  errorsTotal,
+  reportLineItemsFlaggedTotal,
+  reportProcessingRuns,
+  scoreEventsTotal,
+} from '@/metrics.js';
+import { DebtTier, GuildStatus, PaymentStatus, ScoreEventType } from '@/types/index.js';
+import { clampScore } from '@/utils/scoreTier.js';
 
 import { DebtTierThreshold, PlanItem, planScoring, ScoreDelta } from './report-processing-logic.js';
 
 const log = logger.child({ component: 'report-processing' });
 
-// ---------------------------------------------------------------------------
-// Row types returned by pg queries
-// ---------------------------------------------------------------------------
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-type RawLineItemRow = {
+type PlanLineItemRow = {
   id: number;
-  report_id: number;
-  tradeline_id: number;
-  payment_status: PaymentStatus;
-  outstanding_bal: string; // NUMERIC(14,2) returned as string by pg
-  qualifies_for_sbb: boolean;
-  citizen_id: string;
-  tradeline_original_bal: string;
-  notify_on_score_change: boolean;
+  reportId: number;
+  tradelineId: number;
+  paymentStatus: PaymentStatus;
+  outstandingBal: number;
+  originalBal: number;
+  qualifiesForSbb: boolean;
+  citizenId: string;
+  notify: boolean;
 };
-
-type ThresholdRow = {
-  tier_name: DebtTier;
-  min_bal: string;
-  max_bal: string | null;
-};
-
-// ---------------------------------------------------------------------------
-// Queries
-// ---------------------------------------------------------------------------
 
 // Every month that has at least one unprocessed line item, including the current month.
 // The worker runs daily and scores incrementally, so the current month is eligible (a
 // weekly payment submitted today is scored tonight rather than deferred to month-end).
 async function fetchMonthsWithUnprocessed(): Promise<string[]> {
-  const { rows } = await pool.query<{ month: string }>(
-    `SELECT DISTINCT mr.month
-     FROM report_line_items rli
-     JOIN monthly_reports mr ON mr.id = rli.report_id
-     JOIN guilds g            ON g.id = mr.guild_id
-     WHERE rli.processed_at IS NULL
-       AND g.status = 'APPROVED'
-     ORDER BY mr.month ASC`,
-  );
+  const rows = await db
+    .selectDistinct({ month: monthlyReports.month })
+    .from(reportLineItems)
+    .innerJoin(monthlyReports, eq(monthlyReports.id, reportLineItems.reportId))
+    .innerJoin(guilds, eq(guilds.id, monthlyReports.guildId))
+    .where(and(isNull(reportLineItems.processedAt), eq(guilds.status, GuildStatus.APPROVED)))
+    .orderBy(monthlyReports.month);
   return rows.map(r => r.month);
 }
 
-async function fetchLineItemsForMonth(month: string): Promise<RawLineItemRow[]> {
-  const { rows } = await pool.query<RawLineItemRow>(
-    `SELECT
-       rli.id,
-       rli.report_id,
-       rli.tradeline_id,
-       rli.payment_status,
-       rli.outstanding_bal,
-       rli.qualifies_for_sbb,
-       t.citizen_id,
-       t.original_bal       AS tradeline_original_bal,
-       c.notify_on_score_change
-     FROM report_line_items rli
-     JOIN monthly_reports mr ON mr.id = rli.report_id
-     JOIN guilds g            ON g.id = mr.guild_id
-     JOIN tradelines t        ON t.id  = rli.tradeline_id
-     JOIN citizens c          ON c.id  = t.citizen_id
-     WHERE rli.processed_at IS NULL
-       AND mr.month = $1
-       AND g.status = 'APPROVED'`,
-    [month],
-  );
-  return rows;
+async function fetchLineItemsForMonth(month: string): Promise<PlanLineItemRow[]> {
+  const rows = await db
+    .select({
+      id: reportLineItems.id,
+      reportId: reportLineItems.reportId,
+      tradelineId: reportLineItems.tradelineId,
+      paymentStatus: reportLineItems.paymentStatus,
+      outstandingBal: reportLineItems.outstandingBal,
+      qualifiesForSbb: reportLineItems.qualifiesForSbb,
+      citizenId: tradelines.citizenId,
+      originalBal: tradelines.originalBal,
+      notify: citizens.notifyOnScoreChange,
+    })
+    .from(reportLineItems)
+    .innerJoin(monthlyReports, eq(monthlyReports.id, reportLineItems.reportId))
+    .innerJoin(guilds, eq(guilds.id, monthlyReports.guildId))
+    .innerJoin(tradelines, eq(tradelines.id, reportLineItems.tradelineId))
+    .innerJoin(citizens, eq(citizens.id, tradelines.citizenId))
+    .where(
+      and(
+        isNull(reportLineItems.processedAt),
+        eq(monthlyReports.month, month),
+        eq(guilds.status, GuildStatus.APPROVED),
+      ),
+    );
+  // Drizzle infers the pgEnum column as a string union; cast to align with PlanItem.
+  return rows as PlanLineItemRow[];
 }
 
 // Most recent non-zero outstanding_bal per tradeline from any prior PROCESSED line item
@@ -84,27 +89,42 @@ async function fetchLineItemsForMonth(month: string): Promise<RawLineItemRow[]> 
 // (replaces the previous per-item N+1).
 async function fetchPriorBalances(tradelineIds: number[]): Promise<Map<number, number>> {
   if (tradelineIds.length === 0) return new Map();
-  const { rows } = await pool.query<{ tradeline_id: number; outstanding_bal: string }>(
-    `SELECT DISTINCT ON (rli.tradeline_id) rli.tradeline_id, rli.outstanding_bal
-     FROM report_line_items rli
-     JOIN monthly_reports mr ON mr.id = rli.report_id
-     WHERE rli.tradeline_id = ANY($1)
-       AND rli.outstanding_bal > 0
-       AND rli.processed_at IS NOT NULL
-     ORDER BY rli.tradeline_id, mr.month DESC, rli.created_at DESC, rli.id DESC`,
-    [tradelineIds],
-  );
-  return new Map(rows.map(r => [r.tradeline_id, Number(r.outstanding_bal)]));
+  const rows = await db
+    .selectDistinctOn([reportLineItems.tradelineId], {
+      tradelineId: reportLineItems.tradelineId,
+      outstandingBal: reportLineItems.outstandingBal,
+    })
+    .from(reportLineItems)
+    .innerJoin(monthlyReports, eq(monthlyReports.id, reportLineItems.reportId))
+    .where(
+      and(
+        inArray(reportLineItems.tradelineId, tradelineIds),
+        gt(reportLineItems.outstandingBal, 0),
+        isNotNull(reportLineItems.processedAt),
+      ),
+    )
+    .orderBy(
+      reportLineItems.tradelineId,
+      desc(monthlyReports.month),
+      desc(reportLineItems.createdAt),
+      desc(reportLineItems.id),
+    );
+  return new Map(rows.map(r => [r.tradelineId, r.outstandingBal]));
 }
 
 async function fetchThresholds(): Promise<DebtTierThreshold[]> {
-  const { rows } = await pool.query<ThresholdRow>(
-    'SELECT tier_name, min_bal, max_bal FROM debt_tier_thresholds ORDER BY min_bal ASC',
-  );
+  const rows = await db
+    .select({
+      tierName: debtTierThresholds.tierName,
+      minBal: debtTierThresholds.minBal,
+      maxBal: debtTierThresholds.maxBal,
+    })
+    .from(debtTierThresholds)
+    .orderBy(debtTierThresholds.minBal);
   return rows.map(r => ({
-    tierName: r.tier_name,
-    minBal: Number(r.min_bal),
-    maxBal: r.max_bal !== null ? Number(r.max_bal) : null,
+    tierName: r.tierName as DebtTier,
+    minBal: r.minBal,
+    maxBal: r.maxBal ?? null,
   }));
 }
 
@@ -112,70 +132,58 @@ async function fetchThresholds(): Promise<DebtTierThreshold[]> {
 // the worker does not award it a second time across the multiple daily runs that now touch
 // a single (still-open) month.
 async function fetchCitizensWithApThisMonth(month: string): Promise<Set<string>> {
-  const { rows } = await pool.query<{ citizen_id: string }>(
-    `SELECT DISTINCT se.citizen_id
-     FROM score_events se
-     JOIN monthly_reports mr ON mr.id = se.report_id
-     WHERE mr.month = $1
-       AND se.event_type = $2`,
-    [month, ScoreEventType.ACTIVE_PARTICIPANT],
-  );
-  return new Set(rows.map(r => r.citizen_id));
+  const rows = await db
+    .selectDistinct({ citizenId: scoreEvents.citizenId })
+    .from(scoreEvents)
+    .innerJoin(monthlyReports, eq(monthlyReports.id, scoreEvents.reportId))
+    .where(
+      and(eq(monthlyReports.month, month), eq(scoreEvents.eventType, ScoreEventType.ACTIVE_PARTICIPANT)),
+    );
+  return new Set(rows.map(r => r.citizenId));
 }
 
-// ---------------------------------------------------------------------------
-// Core processing
-// ---------------------------------------------------------------------------
-
 async function acquireWorkerLock(): Promise<boolean> {
-  const { rows } = await pool.query<{ acquired: boolean }>(
-    "SELECT pg_try_advisory_lock(hashtext('report-processing-worker')) AS acquired",
+  const result = await db.execute<{ acquired: boolean }>(
+    sql`SELECT pg_try_advisory_lock(hashtext('report-processing-worker')) AS acquired`,
   );
-  return rows[0]!.acquired;
+  return result.rows[0].acquired;
 }
 
 // Applies a single score change within an open transaction: clamps the nominal
 // delta against the citizen's current score, records the event (the
 // apply_score_event trigger maintains current_score from effective_delta), and
 // queues a DM if the citizen opted in.
-async function applyScoreDelta(client: PoolClient, delta: ScoreDelta): Promise<void> {
+async function applyScoreDelta(tx: Tx, delta: ScoreDelta): Promise<void> {
   const { citizenId, nominalDelta, eventType, reason, reportId, notify } = delta;
 
-  const { rows: [citizenRow] } = await client.query<{ current_score: number }>(
-    'SELECT current_score FROM citizens WHERE id = $1 FOR UPDATE',
-    [citizenId],
-  );
+  const [citizenRow] = await tx
+    .select({ currentScore: citizens.currentScore })
+    .from(citizens)
+    .where(eq(citizens.id, citizenId))
+    .for('update');
   if (!citizenRow) throw new Error(`Citizen ${citizenId} not found during score update`);
 
-  const newScore = clampScore(citizenRow.current_score + nominalDelta);
-  const effectiveDelta = newScore - citizenRow.current_score;
+  const newScore = clampScore(citizenRow.currentScore + nominalDelta);
+  const effectiveDelta = newScore - citizenRow.currentScore;
 
-  await client.query(
-    `INSERT INTO score_events (citizen_id, nominal_delta, effective_delta, event_type, reason, report_id)
-     VALUES ($1, $2, $3, $4, $5, $6)`,
-    [citizenId, nominalDelta, effectiveDelta, eventType, reason, reportId],
-  );
+  await tx.insert(scoreEvents).values({ citizenId, nominalDelta, effectiveDelta, eventType, reason, reportId });
 
   if (notify) {
-    await client.query(
-      `INSERT INTO pending_notifications (citizen_id, delta, new_score, reason)
-       VALUES ($1, $2, $3, $4)`,
-      [citizenId, effectiveDelta, newScore, reason],
-    );
+    await tx.insert(pendingNotifications).values({ citizenId, delta: effectiveDelta, newScore, reason });
   }
 }
 
-function decode(raw: RawLineItemRow): PlanItem {
+function decode(raw: PlanLineItemRow): PlanItem {
   return {
     id: raw.id,
-    reportId: raw.report_id,
-    tradelineId: raw.tradeline_id,
-    citizenId: raw.citizen_id,
-    paymentStatus: raw.payment_status,
-    outstandingBal: Number(raw.outstanding_bal),
-    originalBal: Number(raw.tradeline_original_bal),
-    qualifiesForSbb: raw.qualifies_for_sbb,
-    notify: raw.notify_on_score_change,
+    reportId: raw.reportId,
+    tradelineId: raw.tradelineId,
+    citizenId: raw.citizenId,
+    paymentStatus: raw.paymentStatus,
+    outstandingBal: raw.outstandingBal,
+    originalBal: raw.originalBal,
+    qualifiesForSbb: raw.qualifiesForSbb,
+    notify: raw.notify,
   };
 }
 
@@ -194,25 +202,21 @@ async function processMonth(month: string, thresholds: DebtTierThreshold[]): Pro
   const plan = planScoring(items, thresholds, priorBals, alreadyAwardedAp);
   const allIds = rawItems.map(r => r.id);
 
-  const client = await pool.connect();
   try {
-    await client.query('BEGIN');
+    await db.transaction(async tx => {
+      for (const delta of plan.deltas) {
+        await applyScoreDelta(tx, delta);
+      }
 
-    for (const delta of plan.deltas) {
-      await applyScoreDelta(client, delta);
-    }
+      // Flagged (un-tierable) items get no score event. They are still stamped
+      // processed_at below so they cannot resurface and double-award AP.
 
-    // Flagged (un-tierable) items get no score event. They are NOT written to a DB column --
-    // they are surfaced after commit via a warn log + the flagged counter. They are still
-    // stamped processed_at below so they cannot resurface and double-award AP.
-
-    // Stamp ALL items processed -- scored items AND flagged items.
-    await client.query(
-      'UPDATE report_line_items SET processed_at = NOW() WHERE id = ANY($1)',
-      [allIds],
-    );
-
-    await client.query('COMMIT');
+      // Stamp ALL items processed -- scored items AND flagged items.
+      await tx
+        .update(reportLineItems)
+        .set({ processedAt: sql`now()` })
+        .where(inArray(reportLineItems.id, allIds));
+    });
 
     for (const labels of plan.scoredLabels) scoreEventsTotal.inc(labels);
     if (plan.flagged.length > 0) reportLineItemsFlaggedTotal.inc(plan.flagged.length);
@@ -234,11 +238,8 @@ async function processMonth(month: string, thresholds: DebtTierThreshold[]): Pro
       'Month processed successfully',
     );
   } catch (err) {
-    await client.query('ROLLBACK');
     log.error({ month, err }, 'Failed to process month, transaction rolled back');
     throw err;
-  } finally {
-    client.release();
   }
 }
 

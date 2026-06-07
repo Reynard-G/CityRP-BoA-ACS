@@ -1,0 +1,119 @@
+import { pgEnum, pgTable, serial, text, integer, numeric, boolean, index, unique } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { DebtTier, GuildStatus, PaymentStatus, ScoreEventType } from '@/types/index.js';
+import { luxonTimestamp } from './columns.js';
+
+const enumValues = <T extends Record<string, string>>(e: T): [T[keyof T], ...T[keyof T][]] => Object.values(e) as [T[keyof T], ...T[keyof T][]];
+
+export const debtTier = pgEnum('debt_tier', enumValues(DebtTier));
+export const paymentStatus = pgEnum('payment_status', enumValues(PaymentStatus));
+export const guildStatus = pgEnum('guild_status', enumValues(GuildStatus));
+export const scoreEventType = pgEnum('score_event_type', enumValues(ScoreEventType));
+
+export const citizens = pgTable('citizens', {
+  id: text().primaryKey(),
+  username: text().notNull(),
+  currentScore: integer('current_score').default(600).notNull(),
+  notifyOnScoreChange: boolean('notify_on_score_change').default(false).notNull(),
+  minecraftUuid: text('minecraft_uuid'),
+  minecraftIgn: text('minecraft_ign'),
+  ignUpdatedAt: luxonTimestamp('ign_updated_at'),
+  createdAt: luxonTimestamp('created_at').default(sql`now()`).notNull(),
+}, (table) => [
+  unique('citizens_minecraft_uuid_key').on(table.minecraftUuid),
+]);
+
+export const debtTierThresholds = pgTable('debt_tier_thresholds', {
+  id: serial().primaryKey(),
+  tierName: debtTier('tier_name').notNull(),
+  minBal: numeric('min_bal', { precision: 14, scale: 2, mode: 'number' }).notNull(),
+  maxBal: numeric('max_bal', { precision: 14, scale: 2, mode: 'number' }),
+  updatedAt: luxonTimestamp('updated_at').default(sql`now()`).notNull(),
+}, (table) => [
+  unique('debt_tier_thresholds_tier_name_key').on(table.tierName),
+]);
+
+export const guilds = pgTable('guilds', {
+  id: text().primaryKey(),
+  bankName: text('bank_name').notNull(),
+  staffRoleId: text('staff_role_id').notNull(),
+  status: guildStatus().default(GuildStatus.PENDING).notNull(),
+  actionedBy: text('actioned_by'),
+  actionedAt: luxonTimestamp('actioned_at'),
+  createdAt: luxonTimestamp('created_at').default(sql`now()`).notNull(),
+});
+
+export const hardInquiries = pgTable('hard_inquiries', {
+  id: serial().primaryKey(),
+  citizenId: text('citizen_id').notNull().references(() => citizens.id),
+  guildId: text('guild_id').notNull().references(() => guilds.id),
+  appliedAt: luxonTimestamp('applied_at').default(sql`now()`).notNull(),
+  expiresAt: luxonTimestamp('expires_at').default(sql`(now() + '90 days'::interval)`).notNull(),
+  restored: boolean().default(false).notNull(),
+}, (table) => [
+  index('idx_hard_inquiries_expiry').using('btree', table.expiresAt.asc().nullsLast()).where(sql`(restored = false)`),
+]);
+
+export const monthlyReports = pgTable('monthly_reports', {
+  id: serial().primaryKey(),
+  guildId: text('guild_id').notNull().references(() => guilds.id),
+  month: text().notNull(),
+  createdAt: luxonTimestamp('created_at').default(sql`now()`).notNull(),
+}, (table) => [
+  unique('monthly_reports_guild_id_month_key').on(table.guildId, table.month),
+]);
+
+export const pendingNotifications = pgTable('pending_notifications', {
+  id: serial().primaryKey(),
+  citizenId: text('citizen_id').notNull().references(() => citizens.id),
+  delta: integer().notNull(),
+  newScore: integer('new_score').notNull(),
+  reason: text().notNull(),
+  createdAt: luxonTimestamp('created_at').default(sql`now()`).notNull(),
+}, (table) => [
+  index('idx_pending_notifications').using('btree', table.citizenId.asc().nullsLast()),
+]);
+
+export const tradelines = pgTable('tradelines', {
+  id: serial().primaryKey(),
+  guildId: text('guild_id').notNull().references(() => guilds.id),
+  citizenId: text('citizen_id').notNull().references(() => citizens.id),
+  originalBal: numeric('original_bal', { precision: 14, scale: 2, mode: 'number' }).notNull(),
+  openedAt: luxonTimestamp('opened_at').default(sql`now()`).notNull(),
+  openedBy: text('opened_by').notNull(),
+  closedAt: luxonTimestamp('closed_at'),
+  closedBy: text('closed_by'),
+}, (table) => [
+  index('idx_tradelines_citizen').using('btree', table.citizenId.asc().nullsLast()),
+  index('idx_tradelines_guild').using('btree', table.guildId.asc().nullsLast()).where(sql`(closed_at IS NULL)`),
+]);
+
+export const reportLineItems = pgTable('report_line_items', {
+  id: serial().primaryKey(),
+  reportId: integer('report_id').notNull().references(() => monthlyReports.id),
+  paymentStatus: paymentStatus('payment_status').notNull(),
+  outstandingBal: numeric('outstanding_bal', { precision: 14, scale: 2, mode: 'number' }).notNull(),
+  qualifiesForSbb: boolean('qualifies_for_sbb').notNull(),
+  createdAt: luxonTimestamp('created_at').default(sql`now()`).notNull(),
+  tradelineId: integer('tradeline_id').notNull().references(() => tradelines.id),
+  submittedBy: text('submitted_by').notNull(),
+  processedAt: luxonTimestamp('processed_at'),
+}, (table) => [
+  index('idx_line_items_report').using('btree', table.reportId.asc().nullsLast()),
+  index('idx_line_items_unprocessed').using('btree', table.id.asc().nullsLast()).where(sql`(processed_at IS NULL)`),
+]);
+
+export const scoreEvents = pgTable('score_events', {
+  id: serial().primaryKey(),
+  citizenId: text('citizen_id').notNull().references(() => citizens.id),
+  effectiveDelta: integer('effective_delta').notNull(),
+  reason: text().notNull(),
+  reportId: integer('report_id'),
+  adjustedBy: text('adjusted_by'),
+  createdAt: luxonTimestamp('created_at').default(sql`now()`).notNull(),
+  nominalDelta: integer('nominal_delta').notNull(),
+  eventType: scoreEventType('event_type').notNull(),
+}, (table) => [
+  index('idx_score_events_citizen').using('btree', table.citizenId.asc().nullsLast()),
+  index('idx_score_events_report').using('btree', table.reportId.asc().nullsLast()),
+]);

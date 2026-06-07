@@ -1,4 +1,7 @@
-import pool from '@/db/client.js';
+import { and, eq, lte, sql } from 'drizzle-orm';
+
+import pool, { db } from '@/db/client.js';
+import { citizens, hardInquiries, pendingNotifications, scoreEvents } from '@/db/schema.js';
 import logger, { shutdownLogger } from '@/logger.js';
 import { errorsTotal } from '@/metrics.js';
 import { ScoreEventType } from '@/types/index.js';
@@ -6,82 +9,69 @@ import { clampScore } from '@/utils/scoreTier.js';
 
 const log = logger.child({ component: 'inquiry-expiry' });
 
-type ExpiredInquiryRow = {
-  id: number;
-  citizen_id: string;
-  citizen_notify: boolean;
-};
-
 const INQUIRY_RESTORE_DELTA = 5;
 
 async function run(): Promise<void> {
-  const result = await pool.query<ExpiredInquiryRow>(`
-    SELECT
-      hi.id,
-      hi.citizen_id,
-      c.notify_on_score_change AS citizen_notify
-    FROM hard_inquiries hi
-    JOIN citizens c ON c.id = hi.citizen_id
-    WHERE hi.expires_at <= NOW() AND hi.restored = FALSE
-  `);
+  const expired = await db
+    .select({
+      id: hardInquiries.id,
+      citizenId: hardInquiries.citizenId,
+      citizenNotify: citizens.notifyOnScoreChange,
+    })
+    .from(hardInquiries)
+    .innerJoin(citizens, eq(citizens.id, hardInquiries.citizenId))
+    .where(and(lte(hardInquiries.expiresAt, sql`now()`), eq(hardInquiries.restored, false)));
 
-  const expired = result.rows;
   log.info({ count: expired.length }, 'Processing expired hard inquiries');
 
   for (const inquiry of expired) {
-    const client = await pool.connect();
-
     try {
-      await client.query('BEGIN');
+      await db.transaction(async tx => {
+        const marked = await tx
+          .update(hardInquiries)
+          .set({ restored: true })
+          .where(and(eq(hardInquiries.id, inquiry.id), eq(hardInquiries.restored, false)))
+          .returning({ id: hardInquiries.id });
 
-      const markResult = await client.query(
-        `UPDATE hard_inquiries SET restored = TRUE WHERE id = $1 AND restored = FALSE`,
-        [inquiry.id],
-      );
+        if (marked.length === 0) {
+          log.info({ inquiryId: inquiry.id }, 'Inquiry already restored by another process, skipping');
+          return;
+        }
 
-      if (markResult.rowCount === 0) {
-        await client.query('ROLLBACK');
-        log.info({ inquiryId: inquiry.id }, 'Inquiry already restored by another process, skipping');
-        continue;
-      }
+        const [citizenRow] = await tx
+          .select({ currentScore: citizens.currentScore })
+          .from(citizens)
+          .where(eq(citizens.id, inquiry.citizenId))
+          .for('update');
+        if (!citizenRow) throw new Error(`Citizen ${inquiry.citizenId} not found during inquiry restore`);
 
-      const { rows: [citizenRow] } = await client.query<{ current_score: number }>(
-        'SELECT current_score FROM citizens WHERE id = $1 FOR UPDATE',
-        [inquiry.citizen_id],
-      );
-      if (!citizenRow) throw new Error(`Citizen ${inquiry.citizen_id} not found during inquiry restore`);
+        const newScore = clampScore(citizenRow.currentScore + INQUIRY_RESTORE_DELTA);
+        const effectiveDelta = newScore - citizenRow.currentScore;
 
-      const newScore = clampScore(citizenRow.current_score + INQUIRY_RESTORE_DELTA);
-      const effectiveDelta = newScore - citizenRow.current_score;
+        await tx.insert(scoreEvents).values({
+          citizenId: inquiry.citizenId,
+          nominalDelta: INQUIRY_RESTORE_DELTA,
+          effectiveDelta,
+          eventType: ScoreEventType.INQUIRY_RESTORE,
+          reason: 'Hard inquiry restored',
+        });
 
-      await client.query(
-        `INSERT INTO score_events (citizen_id, nominal_delta, effective_delta, event_type, reason)
-         VALUES ($1, $2, $3, $4, 'Hard inquiry restored')`,
-        [inquiry.citizen_id, INQUIRY_RESTORE_DELTA, effectiveDelta, ScoreEventType.INQUIRY_RESTORE],
-      );
-      // current_score is updated by the apply_score_event trigger; do not write it here.
+        if (inquiry.citizenNotify) {
+          await tx.insert(pendingNotifications).values({
+            citizenId: inquiry.citizenId,
+            delta: effectiveDelta,
+            newScore,
+            reason: 'Hard inquiry restored',
+          });
+        }
 
-      if (inquiry.citizen_notify) {
-        await client.query(
-          `INSERT INTO pending_notifications (citizen_id, delta, new_score, reason)
-           VALUES ($1, $2, $3, 'Hard inquiry restored')`,
-          [inquiry.citizen_id, effectiveDelta, newScore],
-        );
-      }
-
-      await client.query('COMMIT');
-      log.info(
-        { inquiryId: inquiry.id, citizenId: inquiry.citizen_id, newScore },
-        'Inquiry restored',
-      );
+        log.info({ inquiryId: inquiry.id, citizenId: inquiry.citizenId, newScore }, 'Inquiry restored');
+      });
     } catch (err) {
-      await client.query('ROLLBACK');
       log.error(
-        { inquiryId: inquiry.id, citizenId: inquiry.citizen_id, err },
+        { inquiryId: inquiry.id, citizenId: inquiry.citizenId, err },
         'Failed to restore inquiry, rolled back',
       );
-    } finally {
-      client.release();
     }
   }
 

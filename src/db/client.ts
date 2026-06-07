@@ -1,4 +1,5 @@
 import pg from 'pg';
+import { drizzle } from 'drizzle-orm/node-postgres';
 
 import logger from '@/logger.js';
 
@@ -15,5 +16,7 @@ const pool = new Pool({
 pool.on('error', (err: Error) => {
   logger.error({ err }, 'Unexpected PostgreSQL pool error');
 });
+
+export const db = drizzle({ client: pool });
 
 export default pool;
