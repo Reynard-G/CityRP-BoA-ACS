@@ -18,7 +18,7 @@ import {
   tradelineUpdatesFlaggedTotal,
   scoreEventsTotal,
 } from '@/metrics.js';
-import { DebtTier, GuildStatus, PaymentStatus, ScoreEventType } from '@/types/index.js';
+import { DebtTier, GuildStatus, ScoreEventType } from '@/types/index.js';
 import { clampScore } from '@/utils/scoreTier.js';
 
 import { DebtTierThreshold, PlanItem, planScoring, ScoreDelta } from './report-processing-logic.js';
@@ -26,18 +26,6 @@ import { DebtTierThreshold, PlanItem, planScoring, ScoreDelta } from './report-p
 const log = logger.child({ component: 'report-processing' });
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-
-type TradelineUpdateRow = {
-  id: number;
-  batchId: number;
-  tradelineId: number;
-  paymentStatus: PaymentStatus;
-  outstandingBal: number;
-  originalBal: number;
-  qualifiesForSbb: boolean;
-  citizenId: string;
-  notify: boolean;
-};
 
 // Every month that has at least one unprocessed tradeline update, including the current
 // month. The worker runs daily and scores incrementally, so the current month is eligible (a
@@ -53,7 +41,7 @@ async function fetchMonthsWithUnprocessed(): Promise<string[]> {
   return rows.map(r => r.month);
 }
 
-async function fetchUpdatesForMonth(month: string): Promise<TradelineUpdateRow[]> {
+async function fetchUpdatesForMonth(month: string): Promise<PlanItem[]> {
   const rows = await db
     .select({
       id: tradelineUpdates.id,
@@ -79,7 +67,7 @@ async function fetchUpdatesForMonth(month: string): Promise<TradelineUpdateRow[]
       ),
     );
   // Drizzle infers the pgEnum column as a string union; cast to align with PlanItem.
-  return rows as TradelineUpdateRow[];
+  return rows as PlanItem[];
 }
 
 // Most recent non-zero outstanding_bal per tradeline from any prior PROCESSED line item
@@ -173,34 +161,19 @@ async function applyScoreDelta(tx: Tx, delta: ScoreDelta): Promise<void> {
   }
 }
 
-function decode(raw: TradelineUpdateRow): PlanItem {
-  return {
-    id: raw.id,
-    batchId: raw.batchId,
-    tradelineId: raw.tradelineId,
-    citizenId: raw.citizenId,
-    paymentStatus: raw.paymentStatus,
-    outstandingBal: raw.outstandingBal,
-    originalBal: raw.originalBal,
-    qualifiesForSbb: raw.qualifiesForSbb,
-    notify: raw.notify,
-  };
-}
-
 async function processMonth(month: string, thresholds: DebtTierThreshold[]): Promise<void> {
-  const rawItems = await fetchUpdatesForMonth(month);
-  if (rawItems.length === 0) {
+  const items = await fetchUpdatesForMonth(month);
+  if (items.length === 0) {
     log.info({ month }, 'No unprocessed items for month');
     return;
   }
 
-  const items = rawItems.map(decode);
   const zeroBalTradelineIds = items.filter(i => i.outstandingBal === 0).map(i => i.tradelineId);
   const priorBals = await fetchPriorBalances(zeroBalTradelineIds);
   const alreadyAwardedAp = await fetchCitizensWithApThisMonth(month);
 
   const plan = planScoring(items, thresholds, priorBals, alreadyAwardedAp);
-  const allIds = rawItems.map(r => r.id);
+  const allIds = items.map(i => i.id);
 
   try {
     await db.transaction(async tx => {
@@ -230,7 +203,7 @@ async function processMonth(month: string, thresholds: DebtTierThreshold[]): Pro
     log.info(
       {
         month,
-        total: rawItems.length,
+        total: items.length,
         scored: plan.scoredLabels.length,
         flagged: plan.flagged.length,
         activeParticipants: plan.deltas.length - plan.scoredLabels.length,
