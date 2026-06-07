@@ -21,9 +21,9 @@ export const scoreEventsTotal = new Counter({
   registers: [registry],
 });
 
-export const reportLineItemsFlaggedTotal = new Counter({
-  name: 'acs_report_line_items_flagged_total',
-  help: 'Line items skipped by the worker due to an un-tierable balance',
+export const tradelineUpdatesFlaggedTotal = new Counter({
+  name: 'acs_tradeline_updates_flagged_total',
+  help: 'Tradeline updates skipped by the worker due to an un-tierable balance',
   registers: [registry],
 });
 

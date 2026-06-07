@@ -75,7 +75,7 @@ describe('calculateDelta', () => {
 
 describe('selectActiveParticipants', () => {
   function apItem(overrides: Partial<ActiveParticipantInput> & Pick<ActiveParticipantInput, 'citizenId' | 'outstandingBal'>): ActiveParticipantInput {
-    return { reportId: 1, notify: false, ...overrides };
+    return { batchId: 1, notify: false, ...overrides };
   }
 
   it('returns empty for no input', () => {
@@ -84,7 +84,7 @@ describe('selectActiveParticipants', () => {
 
   it('awards a citizen with a positive outstanding balance', () => {
     const result = selectActiveParticipants([apItem({ citizenId: 'c1', outstandingBal: 3000 })]);
-    expect(result).toEqual([{ citizenId: 'c1', reportId: 1, notify: false }]);
+    expect(result).toEqual([{ citizenId: 'c1', batchId: 1, notify: false }]);
   });
 
   it('does not award a citizen whose only loan is fully repaid ($0)', () => {
@@ -93,20 +93,20 @@ describe('selectActiveParticipants', () => {
 
   it('awards a citizen once even when they have multiple positive-balance loans', () => {
     const result = selectActiveParticipants([
-      apItem({ citizenId: 'c1', outstandingBal: 5000, reportId: 10 }),
-      apItem({ citizenId: 'c1', outstandingBal: 2000, reportId: 11 }),
+      apItem({ citizenId: 'c1', outstandingBal: 5000, batchId: 10 }),
+      apItem({ citizenId: 'c1', outstandingBal: 2000, batchId: 11 }),
     ]);
     expect(result).toHaveLength(1);
-    expect(result[0]!.reportId).toBe(10); // attributed to the first qualifying item
+    expect(result[0]!.batchId).toBe(10); // attributed to the first qualifying item
   });
 
   it('awards when a citizen has a mix of $0 and positive-balance loans', () => {
     const result = selectActiveParticipants([
-      apItem({ citizenId: 'c1', outstandingBal: 0, reportId: 10 }),
-      apItem({ citizenId: 'c1', outstandingBal: 4000, reportId: 11 }),
+      apItem({ citizenId: 'c1', outstandingBal: 0, batchId: 10 }),
+      apItem({ citizenId: 'c1', outstandingBal: 4000, batchId: 11 }),
     ]);
     expect(result).toHaveLength(1);
-    expect(result[0]!.reportId).toBe(11); // skips the $0 item, attributes to the positive one
+    expect(result[0]!.batchId).toBe(11); // skips the $0 item, attributes to the positive one
   });
 
   it('applies independently per citizen and propagates notify', () => {
@@ -128,7 +128,7 @@ function makePlanItem(
 ): PlanItem {
   return {
     id: ++_pid,
-    reportId: 1,
+    batchId: 1,
     tradelineId: 1,
     paymentStatus: PaymentStatus.ON_TIME,
     originalBal: 0,
@@ -150,8 +150,8 @@ describe('planScoring', () => {
     );
     expect(plan.flagged).toHaveLength(0);
     expect(plan.deltas).toEqual([
-      { citizenId: 'c1', nominalDelta: 10, eventType: ScoreEventType.LOAN, reason: 'On Time payment (MICRO debt)', reportId: 1, notify: false },
-      { citizenId: 'c1', nominalDelta: 5, eventType: ScoreEventType.ACTIVE_PARTICIPANT, reason: ACTIVE_PARTICIPANT_REASON, reportId: 1, notify: false },
+      { citizenId: 'c1', nominalDelta: 10, eventType: ScoreEventType.LOAN, reason: 'On Time payment (MICRO debt)', batchId: 1, notify: false },
+      { citizenId: 'c1', nominalDelta: 5, eventType: ScoreEventType.ACTIVE_PARTICIPANT, reason: ACTIVE_PARTICIPANT_REASON, batchId: 1, notify: false },
     ]);
     expect(plan.scoredLabels).toEqual([{ payment_status: PaymentStatus.ON_TIME, tier: DebtTier.MICRO }]);
   });
@@ -164,10 +164,10 @@ describe('planScoring', () => {
       new Set(),
     );
     expect(plan.scoredLabels).toHaveLength(0); // un-tierable -> no loan delta
-    expect(plan.flagged).toEqual([{ lineItemId: 7, citizenId: 'c1', reportId: 1, reason: 'Un-tierable balance: 0.5' }]);
+    expect(plan.flagged).toEqual([{ updateId: 7, citizenId: 'c1', batchId: 1, reason: 'Un-tierable balance: 0.5' }]);
     // outstanding_bal 0.5 > 0 is active debt, so the citizen still earns Active Participant
     expect(plan.deltas).toEqual([
-      { citizenId: 'c1', nominalDelta: 5, eventType: ScoreEventType.ACTIVE_PARTICIPANT, reason: ACTIVE_PARTICIPANT_REASON, reportId: 1, notify: false },
+      { citizenId: 'c1', nominalDelta: 5, eventType: ScoreEventType.ACTIVE_PARTICIPANT, reason: ACTIVE_PARTICIPANT_REASON, batchId: 1, notify: false },
     ]);
   });
 
@@ -218,7 +218,7 @@ describe('planScoring', () => {
     );
     // loan delta still emitted; NO AP delta
     expect(plan.deltas).toEqual([
-      { citizenId: 'c1', nominalDelta: 10, eventType: ScoreEventType.LOAN, reason: 'On Time payment (MICRO debt)', reportId: 1, notify: false },
+      { citizenId: 'c1', nominalDelta: 10, eventType: ScoreEventType.LOAN, reason: 'On Time payment (MICRO debt)', batchId: 1, notify: false },
     ]);
   });
 
@@ -238,11 +238,11 @@ describe('planScoring', () => {
 
   it('attributes AP deterministically regardless of input order', () => {
     const items = [
-      makePlanItem({ id: 30, citizenId: 'c1', outstandingBal: 5000, reportId: 30, tradelineId: 1 }),
-      makePlanItem({ id: 10, citizenId: 'c1', outstandingBal: 2000, reportId: 10, tradelineId: 2 }),
+      makePlanItem({ id: 30, citizenId: 'c1', outstandingBal: 5000, batchId: 30, tradelineId: 1 }),
+      makePlanItem({ id: 10, citizenId: 'c1', outstandingBal: 2000, batchId: 10, tradelineId: 2 }),
     ];
     const plan = planScoring(items, THRESHOLDS, new Map(), new Set());
     const ap = plan.deltas.find(d => d.reason === ACTIVE_PARTICIPANT_REASON);
-    expect(ap?.reportId).toBe(10); // lowest id wins
+    expect(ap?.batchId).toBe(10); // lowest id wins
   });
 });

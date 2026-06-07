@@ -68,20 +68,20 @@ export function calculateDelta(
 export interface ActiveParticipantInput {
   citizenId: string;
   outstandingBal: number;
-  reportId: number;
+  batchId: number;
   notify: boolean;
 }
 
 export interface ActiveParticipantAward {
   citizenId: string;
-  reportId: number;
+  batchId: number;
   notify: boolean;
 }
 
 // A citizen earns the Active Participant bonus once per month if they carry any
 // active debt: at least one reported line item with a positive outstanding
 // balance. Fully repaid ($0) loans do not count, matching the policy's "Active
-// Use" principle. Attribution (reportId) is taken from the citizen's first
+// Use" principle. Attribution (batchId) is taken from the citizen's first
 // qualifying line item; notify reflects their preference.
 export function selectActiveParticipants(items: ActiveParticipantInput[]): ActiveParticipantAward[] {
   const byCitizen = new Map<string, ActiveParticipantAward>();
@@ -89,7 +89,7 @@ export function selectActiveParticipants(items: ActiveParticipantInput[]): Activ
     if (item.outstandingBal > 0 && !byCitizen.has(item.citizenId)) {
       byCitizen.set(item.citizenId, {
         citizenId: item.citizenId,
-        reportId: item.reportId,
+        batchId: item.batchId,
         notify: item.notify,
       });
     }
@@ -104,20 +104,20 @@ export interface ScoreDelta {
   nominalDelta: number;
   eventType: ScoreEventType;
   reason: string;
-  reportId: number;
+  batchId: number;
   notify: boolean;
 }
 
 export interface FlaggedItem {
-  lineItemId: number;
+  updateId: number;
   citizenId: string;
-  reportId: number;
+  batchId: number;
   reason: string;
 }
 
 export interface PlanItem {
   id: number;
-  reportId: number;
+  batchId: number;
   tradelineId: number;
   citizenId: string;
   paymentStatus: PaymentStatus;
@@ -174,9 +174,9 @@ export function planScoring(
     const tier = deriveTier(effectiveBal, thresholds);
     if (tier === null) {
       flagged.push({
-        lineItemId: item.id,
+        updateId: item.id,
         citizenId: item.citizenId,
-        reportId: item.reportId,
+        batchId: item.batchId,
         reason: `Un-tierable balance: ${String(effectiveBal)}`,
       });
       continue;
@@ -188,7 +188,7 @@ export function planScoring(
       nominalDelta: calculateDelta(item.paymentStatus, tier, item.qualifiesForSbb),
       eventType: ScoreEventType.LOAN,
       reason: `${formatPaymentStatus(item.paymentStatus)} payment (${tier} debt)`,
-      reportId: item.reportId,
+      batchId: item.batchId,
       notify: item.notify,
     });
   }
@@ -203,7 +203,7 @@ export function planScoring(
     .map(item => ({
       citizenId: item.citizenId,
       outstandingBal: item.outstandingBal,
-      reportId: item.reportId,
+      batchId: item.batchId,
       notify: item.notify,
     }));
   const apDeltas: ScoreDelta[] = selectActiveParticipants(apInputs).map(ap => ({
@@ -211,7 +211,7 @@ export function planScoring(
     nominalDelta: ACTIVE_PARTICIPANT_POINTS,
     eventType: ScoreEventType.ACTIVE_PARTICIPANT,
     reason: ACTIVE_PARTICIPANT_REASON,
-    reportId: ap.reportId,
+    batchId: ap.batchId,
     notify: ap.notify,
   }));
 

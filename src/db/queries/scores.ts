@@ -52,7 +52,7 @@ export async function getScoreHistoryWithCount(
       effectiveDelta: scoreEvents.effectiveDelta,
       eventType: scoreEvents.eventType,
       reason: scoreEvents.reason,
-      reportId: scoreEvents.reportId,
+      batchId: scoreEvents.batchId,
       adjustedBy: scoreEvents.adjustedBy,
       createdAt: scoreEvents.createdAt,
       totalCount: sql<string>`count(*) over()`,
@@ -79,7 +79,7 @@ export async function applyScoreAdjustment(
   citizenId: string,
   nominalDelta: number,
   reason: string,
-  reportId: number | null,
+  batchId: number | null,
   adjustedBy: string | null,
 ): Promise<ScoreAdjustmentResult> {
   return db.transaction(async tx => {
@@ -100,7 +100,7 @@ export async function applyScoreAdjustment(
       effectiveDelta,
       eventType: ScoreEventType.MANUAL_ADJUST,
       reason,
-      reportId,
+      batchId,
       adjustedBy,
     });
     // current_score is updated by the apply_score_event trigger; do not write it here.

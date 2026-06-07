@@ -3,10 +3,10 @@ import type { SQL } from 'drizzle-orm';
 import { DateTime } from 'luxon';
 
 import { db } from '@/db/client.js';
-import { monthlyReports, reportLineItems, tradelines } from '@/db/schema.js';
-import type { MonthlyReport, PaymentStatus, ReportLineItem } from '@/types/index.js';
+import { reportBatches, tradelineUpdates, tradelines } from '@/db/schema.js';
+import type { ReportBatch, PaymentStatus, TradelineUpdate } from '@/types/index.js';
 
-type ReportSelectRow = {
+type ReportBatchRow = {
   id: number;
   guildId: string;
   month: string;
@@ -14,37 +14,37 @@ type ReportSelectRow = {
   processedAtRaw: string | null;
 };
 
-// processed_at is NULL until every line item in the report has been processed, then it is
-// the timestamp of the last item stamped. Computed via aggregate, so the column's Luxon
+// processed_at is NULL until every tradeline update in the batch has been processed, then it
+// is the timestamp of the last update stamped. Computed via aggregate, so the column's Luxon
 // custom type does not apply: we cast the aggregate to text (deterministic regardless of the
-// driver's timestamp parsing) and parse it with DateTime.fromSQL in toReport.
-async function fetchReports(filter: SQL | undefined): Promise<ReportSelectRow[]> {
+// driver's timestamp parsing) and parse it with DateTime.fromSQL in toReportBatch.
+async function fetchReportBatches(filter: SQL | undefined): Promise<ReportBatchRow[]> {
   return db
     .select({
-      id: monthlyReports.id,
-      guildId: monthlyReports.guildId,
-      month: monthlyReports.month,
-      createdAt: monthlyReports.createdAt,
+      id: reportBatches.id,
+      guildId: reportBatches.guildId,
+      month: reportBatches.month,
+      createdAt: reportBatches.createdAt,
       processedAtRaw: sql<string | null>`
         CASE
-          WHEN COUNT(${reportLineItems.id}) > 0
-           AND COUNT(${reportLineItems.id}) = COUNT(${reportLineItems.processedAt})
-          THEN MAX(${reportLineItems.processedAt})::text
+          WHEN COUNT(${tradelineUpdates.id}) > 0
+           AND COUNT(${tradelineUpdates.id}) = COUNT(${tradelineUpdates.processedAt})
+          THEN MAX(${tradelineUpdates.processedAt})::text
           ELSE NULL
         END`,
     })
-    .from(monthlyReports)
-    .leftJoin(reportLineItems, eq(reportLineItems.reportId, monthlyReports.id))
+    .from(reportBatches)
+    .leftJoin(tradelineUpdates, eq(tradelineUpdates.batchId, reportBatches.id))
     .where(filter)
     .groupBy(
-      monthlyReports.id,
-      monthlyReports.guildId,
-      monthlyReports.month,
-      monthlyReports.createdAt,
+      reportBatches.id,
+      reportBatches.guildId,
+      reportBatches.month,
+      reportBatches.createdAt,
     );
 }
 
-function toReport(r: ReportSelectRow): MonthlyReport {
+function toReportBatch(r: ReportBatchRow): ReportBatch {
   return {
     id: r.id,
     guildId: r.guildId,
@@ -55,42 +55,42 @@ function toReport(r: ReportSelectRow): MonthlyReport {
   };
 }
 
-export async function getOrCreateReport(guildId: string, month: string): Promise<MonthlyReport> {
+export async function getOrCreateReportBatch(guildId: string, month: string): Promise<ReportBatch> {
   await db
-    .insert(monthlyReports)
+    .insert(reportBatches)
     .values({ guildId, month })
-    .onConflictDoNothing({ target: [monthlyReports.guildId, monthlyReports.month] });
+    .onConflictDoNothing({ target: [reportBatches.guildId, reportBatches.month] });
 
-  const [row] = await fetchReports(
-    and(eq(monthlyReports.guildId, guildId), eq(monthlyReports.month, month)),
+  const [row] = await fetchReportBatches(
+    and(eq(reportBatches.guildId, guildId), eq(reportBatches.month, month)),
   );
-  return toReport(row);
+  return toReportBatch(row);
 }
 
-export async function getReport(guildId: string, month: string): Promise<MonthlyReport | null> {
-  const [row] = await fetchReports(
-    and(eq(monthlyReports.guildId, guildId), eq(monthlyReports.month, month)),
+export async function getReportBatch(guildId: string, month: string): Promise<ReportBatch | null> {
+  const [row] = await fetchReportBatches(
+    and(eq(reportBatches.guildId, guildId), eq(reportBatches.month, month)),
   );
-  return row ? toReport(row) : null;
+  return row ? toReportBatch(row) : null;
 }
 
-export async function getReportById(id: number): Promise<MonthlyReport | null> {
-  const [row] = await fetchReports(eq(monthlyReports.id, id));
-  return row ? toReport(row) : null;
+export async function getReportBatchById(id: number): Promise<ReportBatch | null> {
+  const [row] = await fetchReportBatches(eq(reportBatches.id, id));
+  return row ? toReportBatch(row) : null;
 }
 
 export async function getAvailableMonths(guildId: string): Promise<string[]> {
   const rows = await db
-    .select({ month: monthlyReports.month })
-    .from(monthlyReports)
-    .where(eq(monthlyReports.guildId, guildId))
-    .orderBy(desc(monthlyReports.month))
+    .select({ month: reportBatches.month })
+    .from(reportBatches)
+    .where(eq(reportBatches.guildId, guildId))
+    .orderBy(desc(reportBatches.month))
     .limit(25);
   return rows.map(r => r.month);
 }
 
-export async function insertLineItem(
-  reportId: number,
+export async function recordTradelineUpdate(
+  batchId: number,
   tradelineId: number,
   submittedBy: string,
   paymentStatus: PaymentStatus,
@@ -98,40 +98,40 @@ export async function insertLineItem(
   qualifiesForSbb: boolean,
 ): Promise<void> {
   await db
-    .insert(reportLineItems)
-    .values({ reportId, tradelineId, submittedBy, paymentStatus, outstandingBal, qualifiesForSbb });
+    .insert(tradelineUpdates)
+    .values({ batchId, tradelineId, submittedBy, paymentStatus, outstandingBal, qualifiesForSbb });
 }
 
-export async function getLineItemsByReport(reportId: number): Promise<ReportLineItem[]> {
+export async function getTradelineUpdatesForBatch(batchId: number): Promise<TradelineUpdate[]> {
   const rows = await db
     .select({
-      id: reportLineItems.id,
-      reportId: reportLineItems.reportId,
-      tradelineId: reportLineItems.tradelineId,
-      submittedBy: reportLineItems.submittedBy,
-      paymentStatus: reportLineItems.paymentStatus,
-      outstandingBal: reportLineItems.outstandingBal,
-      qualifiesForSbb: reportLineItems.qualifiesForSbb,
-      processedAt: reportLineItems.processedAt,
-      createdAt: reportLineItems.createdAt,
+      id: tradelineUpdates.id,
+      batchId: tradelineUpdates.batchId,
+      tradelineId: tradelineUpdates.tradelineId,
+      submittedBy: tradelineUpdates.submittedBy,
+      paymentStatus: tradelineUpdates.paymentStatus,
+      outstandingBal: tradelineUpdates.outstandingBal,
+      qualifiesForSbb: tradelineUpdates.qualifiesForSbb,
+      processedAt: tradelineUpdates.processedAt,
+      createdAt: tradelineUpdates.createdAt,
       guarantorId: tradelines.citizenId,
     })
-    .from(reportLineItems)
-    .innerJoin(tradelines, eq(tradelines.id, reportLineItems.tradelineId))
-    .where(eq(reportLineItems.reportId, reportId))
-    .orderBy(asc(reportLineItems.createdAt));
-  return rows as ReportLineItem[];
+    .from(tradelineUpdates)
+    .innerJoin(tradelines, eq(tradelines.id, tradelineUpdates.tradelineId))
+    .where(eq(tradelineUpdates.batchId, batchId))
+    .orderBy(asc(tradelineUpdates.createdAt));
+  return rows as TradelineUpdate[];
 }
 
 export async function hasActiveDebt(citizenId: string): Promise<boolean> {
   const result = await db.execute<{ present: boolean }>(sql`
     SELECT EXISTS (
-      SELECT 1 FROM report_line_items rli
-      JOIN tradelines t ON t.id = rli.tradeline_id
-      JOIN monthly_reports mr ON mr.id = rli.report_id
-      JOIN guilds g ON g.id = mr.guild_id
+      SELECT 1 FROM tradeline_updates tu
+      JOIN tradelines t ON t.id = tu.tradeline_id
+      JOIN report_batches rb ON rb.id = tu.batch_id
+      JOIN guilds g ON g.id = rb.guild_id
       WHERE t.citizen_id = ${citizenId}
-        AND rli.processed_at IS NULL
+        AND tu.processed_at IS NULL
         AND g.status = 'APPROVED'
     ) AS present
   `);

@@ -2,7 +2,7 @@ import { InteractionHandler, InteractionHandlerTypes } from '@sapphire/framework
 import { MessageFlags } from 'discord-api-types/v10';
 import { AttachmentBuilder, type ButtonInteraction } from 'discord.js';
 
-import { getOrCreateReport, insertLineItem } from '@/db/queries/reports.js';
+import { getOrCreateReportBatch, recordTradelineUpdate } from '@/db/queries/reports.js';
 import { getTradeline } from '@/db/queries/tradelines.js';
 import logger from '@/logger.js';
 import { PaymentStatus } from '@/types/index.js';
@@ -86,9 +86,9 @@ export class ReportConfirmButton extends InteractionHandler {
       return;
     }
 
-    const reportRecord = await getOrCreateReport(guildId, month);
-    await insertLineItem(
-      reportRecord.id,
+    const reportBatch = await getOrCreateReportBatch(guildId, month);
+    await recordTradelineUpdate(
+      reportBatch.id,
       tradelineId,
       userId,
       paymentStatus as PaymentStatus,
@@ -97,8 +97,8 @@ export class ReportConfirmButton extends InteractionHandler {
     );
 
     logger.info(
-      { reportId: reportRecord.id, guildId, submittedBy: userId, month, tradelineId },
-      'Report line item submitted',
+      { batchId: reportBatch.id, guildId, submittedBy: userId, month, tradelineId },
+      'Tradeline update submitted',
     );
 
     const borrower = await interaction.client.users.fetch(tradeline.citizenId);

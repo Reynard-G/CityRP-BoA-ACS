@@ -4,10 +4,10 @@ import type {
   citizens,
   guilds,
   hardInquiries,
-  monthlyReports,
   pendingNotifications,
-  reportLineItems,
+  reportBatches,
   scoreEvents,
+  tradelineUpdates,
   tradelines,
 } from '@/db/schema.js';
 
@@ -48,14 +48,14 @@ export type ScoreEvent = typeof scoreEvents.$inferSelect;
 export type HardInquiry = typeof hardInquiries.$inferSelect;
 export type PendingNotification = typeof pendingNotifications.$inferSelect;
 
-// MonthlyReport.processedAt is a computed CASE/MAX aggregate, not a stored column, so it is
+// ReportBatch.processedAt is a computed CASE/MAX aggregate, not a stored column, so it is
 // added on top of the table's inferred shape (id, guildId, month, createdAt).
-export type MonthlyReport = typeof monthlyReports.$inferSelect & {
+export type ReportBatch = typeof reportBatches.$inferSelect & {
   processedAt: DateTime | null;
 };
 
-// ReportLineItem carries guarantorId from the tradelines join (not a column on the table).
-export type ReportLineItem = typeof reportLineItems.$inferSelect & {
+// TradelineUpdate carries guarantorId from the tradelines join (not a column on the table).
+export type TradelineUpdate = typeof tradelineUpdates.$inferSelect & {
   guarantorId: string;
 };
 

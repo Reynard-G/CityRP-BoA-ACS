@@ -54,13 +54,13 @@ export const hardInquiries = pgTable('hard_inquiries', {
   index('idx_hard_inquiries_expiry').using('btree', table.expiresAt.asc().nullsLast()).where(sql`(restored = false)`),
 ]);
 
-export const monthlyReports = pgTable('monthly_reports', {
+export const reportBatches = pgTable('report_batches', {
   id: serial().primaryKey(),
   guildId: text('guild_id').notNull().references(() => guilds.id),
   month: text().notNull(),
   createdAt: luxonTimestamp('created_at').default(sql`now()`).notNull(),
 }, (table) => [
-  unique('monthly_reports_guild_id_month_key').on(table.guildId, table.month),
+  unique('report_batches_guild_id_month_key').on(table.guildId, table.month),
 ]);
 
 export const pendingNotifications = pgTable('pending_notifications', {
@@ -88,9 +88,9 @@ export const tradelines = pgTable('tradelines', {
   index('idx_tradelines_guild').using('btree', table.guildId.asc().nullsLast()).where(sql`(closed_at IS NULL)`),
 ]);
 
-export const reportLineItems = pgTable('report_line_items', {
+export const tradelineUpdates = pgTable('tradeline_updates', {
   id: serial().primaryKey(),
-  reportId: integer('report_id').notNull().references(() => monthlyReports.id),
+  batchId: integer('batch_id').notNull().references(() => reportBatches.id),
   paymentStatus: paymentStatus('payment_status').notNull(),
   outstandingBal: numeric('outstanding_bal', { precision: 14, scale: 2, mode: 'number' }).notNull(),
   qualifiesForSbb: boolean('qualifies_for_sbb').notNull(),
@@ -99,8 +99,8 @@ export const reportLineItems = pgTable('report_line_items', {
   submittedBy: text('submitted_by').notNull(),
   processedAt: luxonTimestamp('processed_at'),
 }, (table) => [
-  index('idx_line_items_report').using('btree', table.reportId.asc().nullsLast()),
-  index('idx_line_items_unprocessed').using('btree', table.id.asc().nullsLast()).where(sql`(processed_at IS NULL)`),
+  index('idx_tradeline_updates_batch').using('btree', table.batchId.asc().nullsLast()),
+  index('idx_tradeline_updates_unprocessed').using('btree', table.id.asc().nullsLast()).where(sql`(processed_at IS NULL)`),
 ]);
 
 export const scoreEvents = pgTable('score_events', {
@@ -108,12 +108,12 @@ export const scoreEvents = pgTable('score_events', {
   citizenId: text('citizen_id').notNull().references(() => citizens.id),
   effectiveDelta: integer('effective_delta').notNull(),
   reason: text().notNull(),
-  reportId: integer('report_id'),
+  batchId: integer('batch_id'),
   adjustedBy: text('adjusted_by'),
   createdAt: luxonTimestamp('created_at').default(sql`now()`).notNull(),
   nominalDelta: integer('nominal_delta').notNull(),
   eventType: scoreEventType('event_type').notNull(),
 }, (table) => [
   index('idx_score_events_citizen').using('btree', table.citizenId.asc().nullsLast()),
-  index('idx_score_events_report').using('btree', table.reportId.asc().nullsLast()),
+  index('idx_score_events_batch').using('btree', table.batchId.asc().nullsLast()),
 ]);

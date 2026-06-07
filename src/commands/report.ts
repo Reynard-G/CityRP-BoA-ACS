@@ -5,7 +5,7 @@ import { AttachmentBuilder } from 'discord.js';
 import { DateTime } from 'luxon';
 
 import { getCitizen, getCitizensByIds } from '@/db/queries/citizens.js';
-import { getAvailableMonths, getLineItemsByReport, getReport } from '@/db/queries/reports.js';
+import { getAvailableMonths, getReportBatch, getTradelineUpdatesForBatch } from '@/db/queries/reports.js';
 import { closeTradeline, getOpenTradelines, getTradeline, openTradeline } from '@/db/queries/tradelines.js';
 import { buildReportModal } from '@/interaction-handlers/modals/reportSubmit.js';
 import logger from '@/logger.js';
@@ -185,7 +185,7 @@ export class ReportCommand extends Subcommand {
 
     const guildId = interaction.guildId!;
 
-    const report = await getReport(guildId, month);
+    const report = await getReportBatch(guildId, month);
 
     if (report === null) {
       await interaction.editReply({
@@ -194,7 +194,7 @@ export class ReportCommand extends Subcommand {
       return;
     }
 
-    const lineItems = await getLineItemsByReport(report.id);
+    const lineItems = await getTradelineUpdatesForBatch(report.id);
 
     const statusStr = report.processedAt
       ? `✓ Processed · ${report.processedAt.toUTC().toFormat('yyyy-MM-dd')}`

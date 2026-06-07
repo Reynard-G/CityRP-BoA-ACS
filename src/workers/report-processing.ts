@@ -5,17 +5,17 @@ import {
   citizens,
   debtTierThresholds,
   guilds,
-  monthlyReports,
   pendingNotifications,
-  reportLineItems,
+  reportBatches,
   scoreEvents,
+  tradelineUpdates,
   tradelines,
 } from '@/db/schema.js';
 import logger, { shutdownLogger } from '@/logger.js';
 import {
   errorsTotal,
-  reportLineItemsFlaggedTotal,
   reportProcessingRuns,
+  tradelineUpdatesFlaggedTotal,
   scoreEventsTotal,
 } from '@/metrics.js';
 import { DebtTier, GuildStatus, PaymentStatus, ScoreEventType } from '@/types/index.js';
@@ -27,9 +27,9 @@ const log = logger.child({ component: 'report-processing' });
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-type PlanLineItemRow = {
+type TradelineUpdateRow = {
   id: number;
-  reportId: number;
+  batchId: number;
   tradelineId: number;
   paymentStatus: PaymentStatus;
   outstandingBal: number;
@@ -39,47 +39,47 @@ type PlanLineItemRow = {
   notify: boolean;
 };
 
-// Every month that has at least one unprocessed line item, including the current month.
-// The worker runs daily and scores incrementally, so the current month is eligible (a
+// Every month that has at least one unprocessed tradeline update, including the current
+// month. The worker runs daily and scores incrementally, so the current month is eligible (a
 // weekly payment submitted today is scored tonight rather than deferred to month-end).
 async function fetchMonthsWithUnprocessed(): Promise<string[]> {
   const rows = await db
-    .selectDistinct({ month: monthlyReports.month })
-    .from(reportLineItems)
-    .innerJoin(monthlyReports, eq(monthlyReports.id, reportLineItems.reportId))
-    .innerJoin(guilds, eq(guilds.id, monthlyReports.guildId))
-    .where(and(isNull(reportLineItems.processedAt), eq(guilds.status, GuildStatus.APPROVED)))
-    .orderBy(monthlyReports.month);
+    .selectDistinct({ month: reportBatches.month })
+    .from(tradelineUpdates)
+    .innerJoin(reportBatches, eq(reportBatches.id, tradelineUpdates.batchId))
+    .innerJoin(guilds, eq(guilds.id, reportBatches.guildId))
+    .where(and(isNull(tradelineUpdates.processedAt), eq(guilds.status, GuildStatus.APPROVED)))
+    .orderBy(reportBatches.month);
   return rows.map(r => r.month);
 }
 
-async function fetchLineItemsForMonth(month: string): Promise<PlanLineItemRow[]> {
+async function fetchUpdatesForMonth(month: string): Promise<TradelineUpdateRow[]> {
   const rows = await db
     .select({
-      id: reportLineItems.id,
-      reportId: reportLineItems.reportId,
-      tradelineId: reportLineItems.tradelineId,
-      paymentStatus: reportLineItems.paymentStatus,
-      outstandingBal: reportLineItems.outstandingBal,
-      qualifiesForSbb: reportLineItems.qualifiesForSbb,
+      id: tradelineUpdates.id,
+      batchId: tradelineUpdates.batchId,
+      tradelineId: tradelineUpdates.tradelineId,
+      paymentStatus: tradelineUpdates.paymentStatus,
+      outstandingBal: tradelineUpdates.outstandingBal,
+      qualifiesForSbb: tradelineUpdates.qualifiesForSbb,
       citizenId: tradelines.citizenId,
       originalBal: tradelines.originalBal,
       notify: citizens.notifyOnScoreChange,
     })
-    .from(reportLineItems)
-    .innerJoin(monthlyReports, eq(monthlyReports.id, reportLineItems.reportId))
-    .innerJoin(guilds, eq(guilds.id, monthlyReports.guildId))
-    .innerJoin(tradelines, eq(tradelines.id, reportLineItems.tradelineId))
+    .from(tradelineUpdates)
+    .innerJoin(reportBatches, eq(reportBatches.id, tradelineUpdates.batchId))
+    .innerJoin(guilds, eq(guilds.id, reportBatches.guildId))
+    .innerJoin(tradelines, eq(tradelines.id, tradelineUpdates.tradelineId))
     .innerJoin(citizens, eq(citizens.id, tradelines.citizenId))
     .where(
       and(
-        isNull(reportLineItems.processedAt),
-        eq(monthlyReports.month, month),
+        isNull(tradelineUpdates.processedAt),
+        eq(reportBatches.month, month),
         eq(guilds.status, GuildStatus.APPROVED),
       ),
     );
   // Drizzle infers the pgEnum column as a string union; cast to align with PlanItem.
-  return rows as PlanLineItemRow[];
+  return rows as TradelineUpdateRow[];
 }
 
 // Most recent non-zero outstanding_bal per tradeline from any prior PROCESSED line item
@@ -90,24 +90,24 @@ async function fetchLineItemsForMonth(month: string): Promise<PlanLineItemRow[]>
 async function fetchPriorBalances(tradelineIds: number[]): Promise<Map<number, number>> {
   if (tradelineIds.length === 0) return new Map();
   const rows = await db
-    .selectDistinctOn([reportLineItems.tradelineId], {
-      tradelineId: reportLineItems.tradelineId,
-      outstandingBal: reportLineItems.outstandingBal,
+    .selectDistinctOn([tradelineUpdates.tradelineId], {
+      tradelineId: tradelineUpdates.tradelineId,
+      outstandingBal: tradelineUpdates.outstandingBal,
     })
-    .from(reportLineItems)
-    .innerJoin(monthlyReports, eq(monthlyReports.id, reportLineItems.reportId))
+    .from(tradelineUpdates)
+    .innerJoin(reportBatches, eq(reportBatches.id, tradelineUpdates.batchId))
     .where(
       and(
-        inArray(reportLineItems.tradelineId, tradelineIds),
-        gt(reportLineItems.outstandingBal, 0),
-        isNotNull(reportLineItems.processedAt),
+        inArray(tradelineUpdates.tradelineId, tradelineIds),
+        gt(tradelineUpdates.outstandingBal, 0),
+        isNotNull(tradelineUpdates.processedAt),
       ),
     )
     .orderBy(
-      reportLineItems.tradelineId,
-      desc(monthlyReports.month),
-      desc(reportLineItems.createdAt),
-      desc(reportLineItems.id),
+      tradelineUpdates.tradelineId,
+      desc(reportBatches.month),
+      desc(tradelineUpdates.createdAt),
+      desc(tradelineUpdates.id),
     );
   return new Map(rows.map(r => [r.tradelineId, r.outstandingBal]));
 }
@@ -135,9 +135,9 @@ async function fetchCitizensWithApThisMonth(month: string): Promise<Set<string>>
   const rows = await db
     .selectDistinct({ citizenId: scoreEvents.citizenId })
     .from(scoreEvents)
-    .innerJoin(monthlyReports, eq(monthlyReports.id, scoreEvents.reportId))
+    .innerJoin(reportBatches, eq(reportBatches.id, scoreEvents.batchId))
     .where(
-      and(eq(monthlyReports.month, month), eq(scoreEvents.eventType, ScoreEventType.ACTIVE_PARTICIPANT)),
+      and(eq(reportBatches.month, month), eq(scoreEvents.eventType, ScoreEventType.ACTIVE_PARTICIPANT)),
     );
   return new Set(rows.map(r => r.citizenId));
 }
@@ -154,7 +154,7 @@ async function acquireWorkerLock(): Promise<boolean> {
 // apply_score_event trigger maintains current_score from effective_delta), and
 // queues a DM if the citizen opted in.
 async function applyScoreDelta(tx: Tx, delta: ScoreDelta): Promise<void> {
-  const { citizenId, nominalDelta, eventType, reason, reportId, notify } = delta;
+  const { citizenId, nominalDelta, eventType, reason, batchId, notify } = delta;
 
   const [citizenRow] = await tx
     .select({ currentScore: citizens.currentScore })
@@ -166,17 +166,17 @@ async function applyScoreDelta(tx: Tx, delta: ScoreDelta): Promise<void> {
   const newScore = clampScore(citizenRow.currentScore + nominalDelta);
   const effectiveDelta = newScore - citizenRow.currentScore;
 
-  await tx.insert(scoreEvents).values({ citizenId, nominalDelta, effectiveDelta, eventType, reason, reportId });
+  await tx.insert(scoreEvents).values({ citizenId, nominalDelta, effectiveDelta, eventType, reason, batchId });
 
   if (notify) {
     await tx.insert(pendingNotifications).values({ citizenId, delta: effectiveDelta, newScore, reason });
   }
 }
 
-function decode(raw: PlanLineItemRow): PlanItem {
+function decode(raw: TradelineUpdateRow): PlanItem {
   return {
     id: raw.id,
-    reportId: raw.reportId,
+    batchId: raw.batchId,
     tradelineId: raw.tradelineId,
     citizenId: raw.citizenId,
     paymentStatus: raw.paymentStatus,
@@ -188,7 +188,7 @@ function decode(raw: PlanLineItemRow): PlanItem {
 }
 
 async function processMonth(month: string, thresholds: DebtTierThreshold[]): Promise<void> {
-  const rawItems = await fetchLineItemsForMonth(month);
+  const rawItems = await fetchUpdatesForMonth(month);
   if (rawItems.length === 0) {
     log.info({ month }, 'No unprocessed items for month');
     return;
@@ -213,17 +213,17 @@ async function processMonth(month: string, thresholds: DebtTierThreshold[]): Pro
 
       // Stamp ALL items processed -- scored items AND flagged items.
       await tx
-        .update(reportLineItems)
+        .update(tradelineUpdates)
         .set({ processedAt: sql`now()` })
-        .where(inArray(reportLineItems.id, allIds));
+        .where(inArray(tradelineUpdates.id, allIds));
     });
 
     for (const labels of plan.scoredLabels) scoreEventsTotal.inc(labels);
-    if (plan.flagged.length > 0) reportLineItemsFlaggedTotal.inc(plan.flagged.length);
+    if (plan.flagged.length > 0) tradelineUpdatesFlaggedTotal.inc(plan.flagged.length);
     for (const f of plan.flagged) {
       log.warn(
-        { month, lineItemId: f.lineItemId, citizenId: f.citizenId, reportId: f.reportId, reason: f.reason },
-        'Skipped un-tierable line item (no score event emitted)',
+        { month, updateId: f.updateId, citizenId: f.citizenId, batchId: f.batchId, reason: f.reason },
+        'Skipped un-tierable tradeline update (no score event emitted)',
       );
     }
 
