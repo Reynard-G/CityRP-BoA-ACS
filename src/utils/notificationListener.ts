@@ -53,7 +53,18 @@ async function flushPending(discordClient: Client<true>): Promise<void> {
 
 async function connect(discordClient: Client<true>, attempt: number): Promise<void> {
   const { Client: PgClient } = pg;
-  const db = new PgClient({ connectionString: process.env.DATABASE_URL });
+  const db = new PgClient({
+    connectionString: process.env.DATABASE_URL,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10_000,
+  });
+
+  let reconnectScheduled = false;
+  const triggerReconnect = (nextAttempt: number): void => {
+    if (reconnectScheduled) return;
+    reconnectScheduled = true;
+    scheduleReconnect(discordClient, nextAttempt);
+  };
 
   try {
     await db.connect();
@@ -85,12 +96,14 @@ async function connect(discordClient: Client<true>, attempt: number): Promise<vo
 
     db.on('end', () => {
       logger.warn('Notification listener connection closed, reconnecting');
-      scheduleReconnect(discordClient, attempt);
+      // This connection established successfully, so restart the backoff from zero.
+      // Only consecutive failed connect attempts (the catch below) escalate the delay.
+      triggerReconnect(0);
     });
   } catch (err) {
     await db.end().catch(() => undefined);
     logger.warn({ err, attempt }, 'Notification listener failed to connect, retrying');
-    scheduleReconnect(discordClient, attempt);
+    triggerReconnect(attempt);
   }
 }
 
