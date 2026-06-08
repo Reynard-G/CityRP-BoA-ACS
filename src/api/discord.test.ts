@@ -8,13 +8,28 @@ vi.mock('@/api/minecraft.js', () => ({
 
 import type { User } from 'discord.js';
 
-import { buildBodyUrl, sendDirectMessage } from '@/api/discord.js';
+import { buildBodyUrl, buildHeadUrl, sendDirectMessage } from '@/api/discord.js';
+
+const MHF_QUESTION_UUID = '606e2ff0-ed77-4842-9d6c-e1d3321c7838';
+const NOTCH_UUID = '069a79f4-44e9-4726-a5be-fca90e38aaf5';
+
+describe('buildHeadUrl', () => {
+  it('builds a crafthead helm url for a uuid', () => {
+    expect(buildHeadUrl(NOTCH_UUID)).toBe(`https://crafthead.net/helm/${NOTCH_UUID}`);
+  });
+
+  it('falls back to the placeholder head for null', () => {
+    expect(buildHeadUrl(null)).toBe(`https://crafthead.net/helm/${MHF_QUESTION_UUID}`);
+  });
+
+  it('falls back to the placeholder head for undefined', () => {
+    expect(buildHeadUrl(undefined)).toBe(`https://crafthead.net/helm/${MHF_QUESTION_UUID}`);
+  });
+});
 
 describe('buildBodyUrl', () => {
   it('builds a crafthead body url for a uuid', () => {
-    expect(buildBodyUrl('853c80ef-3c37-49fd-aa49-938b674adae6')).toBe(
-      'https://crafthead.net/body/853c80ef-3c37-49fd-aa49-938b674adae6',
-    );
+    expect(buildBodyUrl(NOTCH_UUID)).toBe(`https://crafthead.net/body/${NOTCH_UUID}`);
   });
 });
 
