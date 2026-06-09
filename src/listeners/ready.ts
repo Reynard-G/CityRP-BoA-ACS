@@ -5,12 +5,12 @@ import logger from '@/logger.js';
 import { startNotificationListener } from '@/utils/notificationListener.js';
 
 const STATUSES = [
-  { type: ActivityType.Watching, name: 'credit score fluctuations' },
-  { type: ActivityType.Watching, name: "Azalea's economy" },
-  { type: ActivityType.Watching, name: 'citizen creditworthiness' },
-  { type: ActivityType.Listening, name: 'financial tradelines' },
-  { type: ActivityType.Watching, name: 'pending loan reports' },
-  { type: ActivityType.Watching, name: 'loan applications' },
+  { type: ActivityType.Custom, name: 'custom', state: 'Watching: the flow of capital' },
+  { type: ActivityType.Custom, name: 'custom', state: 'Analyzing: credit worthiness' },
+  { type: ActivityType.Custom, name: 'custom', state: "Monitoring: Azalea's GDP" },
+  { type: ActivityType.Custom, name: 'custom', state: 'Scanning: for new loan applications' },
+  { type: ActivityType.Custom, name: 'custom', state: 'Calculating: interest rate deltas' },
+  { type: ActivityType.Custom, name: 'custom', state: 'Listening: to the pulse of the market' },
 ];
 
 export class ReadyListener extends Listener<typeof Events.ClientReady> {
