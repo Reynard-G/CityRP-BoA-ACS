@@ -1,7 +1,23 @@
-import type { Client, Interaction, MessageCreateOptions, MessagePayload } from 'discord.js';
+import type { Client, Interaction, MessageCreateOptions, MessagePayload, User } from 'discord.js';
 
 import logger from '@/logger.js';
 import { UNKNOWN_HEAD_UUID } from '@/api/minecraft.js';
+
+/**
+ * Sends a direct message to a user, but only in production. Cloned prod data in
+ * staging/local carries real Discord IDs, so non-production environments must never
+ * DM real users; the intended send is logged and dropped instead.
+ */
+export async function sendDirectMessage(
+  user: User,
+  payload: string | MessagePayload | MessageCreateOptions,
+): Promise<void> {
+  if (process.env.NODE_ENV !== 'production') {
+    logger.info({ targetId: user.id }, 'Non-production: suppressed outbound DM');
+    return;
+  }
+  await user.send(payload);
+}
 
 /**
  * Fetches the guild display name for a user. Falls back to `fallback` if the
