@@ -53,17 +53,17 @@ export function buildReportModal(
     .setPlaceholder('Select payment status')
     .addOptions(
       new StringSelectMenuOptionBuilder()
-        .setLabel('On Time')
+        .setLabel(formatPaymentStatus(PaymentStatus.ON_TIME))
         .setValue(PaymentStatus.ON_TIME)
         .setEmoji({ name: '🟢' })
         .setDefault(initialValues?.paymentStatus === PaymentStatus.ON_TIME),
       new StringSelectMenuOptionBuilder()
-        .setLabel('Late')
+        .setLabel(formatPaymentStatus(PaymentStatus.LATE))
         .setValue(PaymentStatus.LATE)
         .setEmoji({ name: '🟡' })
         .setDefault(initialValues?.paymentStatus === PaymentStatus.LATE),
       new StringSelectMenuOptionBuilder()
-        .setLabel('Default')
+        .setLabel(formatPaymentStatus(PaymentStatus.DEFAULT))
         .setValue(PaymentStatus.DEFAULT)
         .setEmoji({ name: '🔴' })
         .setDefault(initialValues?.paymentStatus === PaymentStatus.DEFAULT),
