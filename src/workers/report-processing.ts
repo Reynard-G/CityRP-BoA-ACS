@@ -21,7 +21,7 @@ import {
 import { DebtTier, GuildStatus, ScoreEventType } from '@/types/index.js';
 import { clampScore } from '@/utils/scoreTier.js';
 
-import { DebtTierThreshold, PlanItem, ScoreDelta, planScoring } from './report-processing-logic.js';
+import { DebtTierThreshold, PlanItem, ScoreDelta, planScoring } from '@/workers/report-processing-logic.js';
 
 const log = logger.child({ component: 'report-processing' });
 

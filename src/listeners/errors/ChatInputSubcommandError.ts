@@ -2,7 +2,7 @@ import { Listener } from '@sapphire/framework';
 import { SubcommandPluginEvents } from '@sapphire/plugin-subcommands';
 import type { Interaction } from 'discord.js';
 
-import { handleError } from './_shared.js';
+import { handleError } from '@/listeners/errors/_shared.js';
 
 export class ChatInputSubcommandErrorListener extends Listener {
   public constructor(context: Listener.LoaderContext) {

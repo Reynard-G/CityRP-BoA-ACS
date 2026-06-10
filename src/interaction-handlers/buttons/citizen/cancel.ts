@@ -3,7 +3,7 @@ import type { ButtonInteraction } from 'discord.js';
 
 import { infoEmbed } from '@/ui/embeds.js';
 
-import { CITIZEN_CANCEL_ID } from './_shared.js';
+import { CITIZEN_CANCEL_ID } from '@/interaction-handlers/buttons/citizen/_shared.js';
 
 export const customId = CITIZEN_CANCEL_ID;
 

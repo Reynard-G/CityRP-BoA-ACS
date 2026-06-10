@@ -9,12 +9,12 @@ import {
   planScoring,
   resolveBalance,
   selectActiveParticipants,
-} from './report-processing-logic.js';
+} from '@/workers/report-processing-logic.js';
 import type {
   ActiveParticipantInput,
   DebtTierThreshold,
   PlanItem,
-} from './report-processing-logic.js';
+} from '@/workers/report-processing-logic.js';
 
 // --- deriveTier --------------------------------------------------------------
 

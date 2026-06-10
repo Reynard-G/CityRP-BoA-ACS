@@ -1,7 +1,7 @@
 import { Events, Listener } from '@sapphire/framework';
 import type { Interaction } from 'discord.js';
 
-import { handleError } from './_shared.js';
+import { handleError } from '@/listeners/errors/_shared.js';
 
 export class ChatInputCommandErrorListener extends Listener {
   public constructor(context: Listener.LoaderContext) {

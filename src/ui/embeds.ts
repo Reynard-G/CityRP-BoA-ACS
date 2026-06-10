@@ -1,6 +1,6 @@
 import { EmbedBuilder } from '@discordjs/builders';
 
-import { Colors } from './colors.js';
+import { Colors } from '@/ui/colors.js';
 
 export function successEmbed(title: string, description?: string): EmbedBuilder {
   const embed = new EmbedBuilder().setColor(Colors.Success).setTitle(title);

@@ -13,7 +13,7 @@ import {
 
 import { DebtTier, GuildStatus, PaymentStatus, ScoreEventType } from '@/types/index.js';
 
-import { luxonTimestamp } from './columns.js';
+import { luxonTimestamp } from '@/db/columns.js';
 
 const enumValues = <T extends Record<string, string>>(e: T): [T[keyof T], ...T[keyof T][]] =>
   Object.values(e) as [T[keyof T], ...T[keyof T][]];

@@ -2,7 +2,7 @@ import { Listener } from '@sapphire/framework';
 import { SubcommandPluginEvents } from '@sapphire/plugin-subcommands';
 import type { ChatInputCommandInteraction } from 'discord.js';
 
-import { logCommandSuccess } from './_shared.js';
+import { logCommandSuccess } from '@/listeners/success/_shared.js';
 
 export class ChatInputSubcommandSuccessListener extends Listener {
   public constructor(context: Listener.LoaderContext) {
