@@ -1,12 +1,13 @@
 import { PaymentStatus } from '@/types/index.js';
 
+const paymentStatusLabels: Record<PaymentStatus, string> = {
+  [PaymentStatus.ON_TIME]: 'On Time',
+  [PaymentStatus.LATE]: 'Late',
+  [PaymentStatus.DEFAULT]: 'Default',
+};
+
 export function formatPaymentStatus(status: PaymentStatus | string): string {
-  switch (status) {
-    case PaymentStatus.ON_TIME: return 'On Time';
-    case PaymentStatus.LATE: return 'Late';
-    case PaymentStatus.DEFAULT: return 'Default';
-    default: return status;
-  }
+  return paymentStatusLabels[status as PaymentStatus] ?? status;
 }
 
 /**
