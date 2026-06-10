@@ -7,6 +7,9 @@ interface PlayerDBResponse {
   success: boolean;
   code: string;
   message: string;
+  // Absent on success; false means "lookup worked, no such player",
+  // true means a genuine upstream failure (e.g. Mojang API down)
+  error?: boolean;
   data: {
     player: {
       username: string;
@@ -81,6 +84,10 @@ export async function lookupByIGN(ign: string): Promise<{ uuid: string; username
 
   if (response.status === 404) return null;
   if (!response.ok) {
+    // PlayerDB reports nonexistent players as 400 with success:false and
+    // error:false, not 404. Body may be non-JSON for gateway-level errors.
+    const body = (await response.json().catch(() => null)) as PlayerDBResponse | null;
+    if (body && !body.success && body.error === false) return null;
     throw new Error(`PlayerDB returned ${String(response.status)} for IGN: ${ign}`);
   }
 

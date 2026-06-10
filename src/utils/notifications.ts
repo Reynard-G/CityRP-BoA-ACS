@@ -1,6 +1,7 @@
 import { AttachmentBuilder } from 'discord.js';
 import type { Client } from 'discord.js';
 
+import { sendDirectMessage } from '@/api/discord.js';
 import { insertPendingNotification } from '@/db/queries/scores.js';
 import logger from '@/logger.js';
 import { buildScoreUpdateCard } from '@/ui/cards/notification.js';
@@ -21,7 +22,7 @@ export async function notifyScoreChange(
     });
     const attachment = new AttachmentBuilder(buffer, { name: 'score-update.webp' });
     const user = await client.users.fetch(citizenId);
-    await user.send({ files: [attachment] });
+    await sendDirectMessage(user, { files: [attachment] });
   } catch (err) {
     logger.warn({ citizenId, err }, 'Direct DM failed, queuing to pending_notifications');
     try {

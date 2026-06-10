@@ -1,6 +1,7 @@
 import { AttachmentBuilder, type Client } from 'discord.js';
 import pg from 'pg';
 
+import { sendDirectMessage } from '@/api/discord.js';
 import {
   deletePendingNotifications,
   getPendingNotificationById,
@@ -23,7 +24,7 @@ async function deliver(discordClient: Client<true>, notif: PendingNotification):
     });
     const attachment = new AttachmentBuilder(buffer, { name: 'score-update.webp' });
     const user = await discordClient.users.fetch(notif.citizenId);
-    await user.send({ files: [attachment] });
+    await sendDirectMessage(user, { files: [attachment] });
     return true;
   } catch (err) {
     logger.warn(
