@@ -77,17 +77,21 @@ async function connect(discordClient: Client<true>, attempt: number): Promise<vo
     await db.query('LISTEN pending_notifications');
     logger.debug('Listening on pending_notifications channel');
 
-    db.on('notification', async msg => {
-      if (!msg.payload) return;
-      const id = parseInt(msg.payload, 10);
-      if (isNaN(id)) return;
+    db.on('notification', msg => {
+      void (async (): Promise<void> => {
+        if (!msg.payload) return;
+        const id = parseInt(msg.payload, 10);
+        if (isNaN(id)) return;
 
-      const notif = await getPendingNotificationById(id);
-      if (!notif) return; // already delivered or deleted
+        const notif = await getPendingNotificationById(id);
+        if (!notif) return; // already delivered or deleted
 
-      if (await deliver(discordClient, notif)) {
-        await deletePendingNotifications([notif.id]);
-      }
+        if (await deliver(discordClient, notif)) {
+          await deletePendingNotifications([notif.id]);
+        }
+      })().catch(err =>
+        logger.error({ err }, 'Failed to handle pending notification'),
+      );
     });
 
     db.on('error', err => {
