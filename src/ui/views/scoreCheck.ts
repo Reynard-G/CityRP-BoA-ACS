@@ -2,11 +2,11 @@ import { ActionRowBuilder, ButtonBuilder } from '@discordjs/builders';
 import { ButtonStyle } from 'discord-api-types/v10';
 import { AttachmentBuilder, type RepliableInteraction } from 'discord.js';
 
+import { buildHeadUrl } from '@/api/discord.js';
 import { hasActiveDebt } from '@/db/queries/reports.js';
 import { getActiveHardInquiryCount } from '@/db/queries/scores.js';
 import type { Citizen } from '@/types/index.js';
 import { buildScoreCheckCard } from '@/ui/cards/score.js';
-import { buildHeadUrl } from '@/api/discord.js';
 import { scoreTierLabel } from '@/utils/scoreTier.js';
 
 export function buildNotifRow(

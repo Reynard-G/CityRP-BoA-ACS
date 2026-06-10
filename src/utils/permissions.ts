@@ -14,25 +14,25 @@ export function isGovernor(interaction: Interaction): boolean {
 
   const governorRoleId = process.env.BOA_GOVERNOR_ROLE_ID;
   if (!governorRoleId) return false;
-  
+
   if (member instanceof GuildMember) {
     return member.roles.cache.has(governorRoleId);
   }
-  
+
   return member.roles.includes(governorRoleId);
 }
 
 export async function isBankStaff(interaction: Interaction): Promise<boolean> {
   const { guildId, member } = interaction;
   if (!guildId || !member) return false;
-  
+
   const guild = await getGuild(guildId);
   if (!guild || guild.status !== GuildStatus.APPROVED) return false;
 
   if (member instanceof GuildMember) {
     return member.roles.cache.has(guild.staffRoleId);
   }
-  
+
   return member.roles.includes(guild.staffRoleId);
 }
 
@@ -42,13 +42,17 @@ export function requireGovernorInBoA(interaction: Interaction): void {
   }
 
   if (!isGovernor(interaction)) {
-    throw new PermissionError(`This command requires the <@${process.env.BOA_GOVERNOR_ROLE_ID}> role.`);
+    throw new PermissionError(
+      `This command requires the <@${process.env.BOA_GOVERNOR_ROLE_ID}> role.`,
+    );
   }
 }
 
 export function requireGovernor(interaction: Interaction): void {
   if (!isGovernor(interaction)) {
-    throw new PermissionError(`This command requires the <@${process.env.BOA_GOVERNOR_ROLE_ID}> role.`);
+    throw new PermissionError(
+      `This command requires the <@${process.env.BOA_GOVERNOR_ROLE_ID}> role.`,
+    );
   }
 }
 

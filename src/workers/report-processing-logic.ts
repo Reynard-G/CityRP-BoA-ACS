@@ -83,7 +83,9 @@ export interface ActiveParticipantAward {
 // balance. Fully repaid ($0) loans do not count, matching the policy's "Active
 // Use" principle. Attribution (batchId) is taken from the citizen's first
 // qualifying line item; notify reflects their preference.
-export function selectActiveParticipants(items: ActiveParticipantInput[]): ActiveParticipantAward[] {
+export function selectActiveParticipants(
+  items: ActiveParticipantInput[],
+): ActiveParticipantAward[] {
   const byCitizen = new Map<string, ActiveParticipantAward>();
   for (const item of items) {
     if (item.outstandingBal > 0 && !byCitizen.has(item.citizenId)) {
@@ -165,9 +167,10 @@ export function planScoring(
   const lastNonZeroByTradeline = new Map<number, number>();
 
   for (const item of ordered) {
-    const prior = lastNonZeroByTradeline.get(item.tradelineId)
-      ?? priorBalByTradeline.get(item.tradelineId)
-      ?? null;
+    const prior =
+      lastNonZeroByTradeline.get(item.tradelineId) ??
+      priorBalByTradeline.get(item.tradelineId) ??
+      null;
     const effectiveBal = resolveBalance(item.outstandingBal, prior, item.originalBal);
     if (item.outstandingBal > 0) lastNonZeroByTradeline.set(item.tradelineId, item.outstandingBal);
 

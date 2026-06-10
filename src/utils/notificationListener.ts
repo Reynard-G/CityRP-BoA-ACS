@@ -89,9 +89,7 @@ async function connect(discordClient: Client<true>, attempt: number): Promise<vo
         if (await deliver(discordClient, notif)) {
           await deletePendingNotifications([notif.id]);
         }
-      })().catch(err =>
-        logger.error({ err }, 'Failed to handle pending notification'),
-      );
+      })().catch(err => logger.error({ err }, 'Failed to handle pending notification'));
     });
 
     db.on('error', err => {

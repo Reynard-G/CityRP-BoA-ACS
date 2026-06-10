@@ -2,10 +2,10 @@ import { ActionRowBuilder, ButtonBuilder } from '@discordjs/builders';
 import { ButtonStyle } from 'discord-api-types/v10';
 import { AttachmentBuilder, type RepliableInteraction } from 'discord.js';
 
+import { buildHeadUrl, fetchDisplayName } from '@/api/discord.js';
 import { getCitizen } from '@/db/queries/citizens.js';
 import { getScoreHistoryWithCount } from '@/db/queries/scores.js';
 import { buildScoreHistoryCard } from '@/ui/cards/score.js';
-import { buildHeadUrl, fetchDisplayName } from '@/api/discord.js';
 
 export const ROWS_PER_PAGE = 10;
 
@@ -48,7 +48,11 @@ export async function renderScoreHistoryPage(
   const displayName = await fetchDisplayName(interaction, targetId, fallback);
   const headUrl = buildHeadUrl(citizen?.minecraftUuid ?? null);
 
-  const { events, total } = await getScoreHistoryWithCount(targetId, ROWS_PER_PAGE, page * ROWS_PER_PAGE);
+  const { events, total } = await getScoreHistoryWithCount(
+    targetId,
+    ROWS_PER_PAGE,
+    page * ROWS_PER_PAGE,
+  );
 
   const totalPages = Math.max(1, Math.ceil(total / ROWS_PER_PAGE));
   const startIndex = page * ROWS_PER_PAGE + 1;

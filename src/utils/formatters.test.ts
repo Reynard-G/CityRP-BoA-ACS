@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+
 import { PaymentStatus } from '@/types/index.js';
+
 import { formatMoney, formatPaymentStatus } from './formatters.js';
 
 describe('formatPaymentStatus', () => {
@@ -38,13 +40,13 @@ describe('formatMoney', () => {
   });
 
   it('strips all trailing fractional zeros (12500.00 -> $12,500)', () => {
-    expect(formatMoney(12500.00)).toBe('$12,500');
+    expect(formatMoney(12500.0)).toBe('$12,500');
   });
 
   // The trailing '0' in '50' is stripped, giving $1,250.5 not $1,250.50.
   // The JSDoc example is incorrect; this test documents the actual behavior.
   it('strips trailing zero from fractional part (1250.50 -> $1,250.5)', () => {
-    expect(formatMoney(1250.50)).toBe('$1,250.5');
+    expect(formatMoney(1250.5)).toBe('$1,250.5');
   });
 
   it('preserves non-trailing fractional digits', () => {

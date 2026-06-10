@@ -118,7 +118,10 @@ type HardInquiryResult = {
 
 const HARD_INQUIRY_DELTA = -5;
 
-export async function applyHardInquiry(citizenId: string, guildId: string): Promise<HardInquiryResult> {
+export async function applyHardInquiry(
+  citizenId: string,
+  guildId: string,
+): Promise<HardInquiryResult> {
   return db.transaction(async tx => {
     const [citizenRow] = await tx
       .select({ currentScore: citizens.currentScore })

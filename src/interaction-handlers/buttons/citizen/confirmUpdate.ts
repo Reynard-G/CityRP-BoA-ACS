@@ -101,10 +101,7 @@ export class CitizenUpdateConfirmButton extends InteractionHandler {
     await interaction.editReply({ files: [attachment], components: [], embeds: [] });
 
     if (isRename) {
-      logger.info(
-        { citizenId: userId, minecraftUuid: newUuid, ign: newUsername },
-        'IGN updated',
-      );
+      logger.info({ citizenId: userId, minecraftUuid: newUuid, ign: newUsername }, 'IGN updated');
     } else {
       logger.warn(
         { citizenId: userId, minecraftUuid: newUuid, ign: newUsername },

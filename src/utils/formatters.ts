@@ -16,14 +16,16 @@ export function formatPaymentStatus(status: PaymentStatus | string): string {
  */
 export function formatMoney(
   amount: number,
-  { precision = 2, thousands = ',', decimal = '.' }: { precision?: number; thousands?: string; decimal?: string } = {},
+  {
+    precision = 2,
+    thousands = ',',
+    decimal = '.',
+  }: { precision?: number; thousands?: string; decimal?: string } = {},
 ): string {
   const fixed = amount.toFixed(precision);
   const [intPart, fracPart] = fixed.split('.');
   // Inserts `thousands` before every group of 3 digits preceded by at least one digit.
   const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, thousands);
   const trimmedFrac = fracPart?.replace(/\.?0+$/, '') ?? '';
-  return trimmedFrac.length > 0
-    ? `$${formattedInt}${decimal}${trimmedFrac}`
-    : `$${formattedInt}`;
+  return trimmedFrac.length > 0 ? `$${formattedInt}${decimal}${trimmedFrac}` : `$${formattedInt}`;
 }

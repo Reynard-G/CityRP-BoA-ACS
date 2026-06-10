@@ -1,5 +1,7 @@
 import { type Server, createServer } from 'node:http';
+
 import { Counter, Registry, collectDefaultMetrics } from 'prom-client';
+
 import logger from '@/logger.js';
 
 const log = logger.child({ component: 'metrics' });
@@ -46,14 +48,17 @@ export function startMetricsServer(port: number): Server {
       res.writeHead(404).end();
       return;
     }
-    registry.metrics().then((metrics) => {
-      res.setHeader('Content-Type', registry.contentType);
-      res.end(metrics);
-    }).catch(() => {
-      res.writeHead(500).end();
-    });
+    registry
+      .metrics()
+      .then(metrics => {
+        res.setHeader('Content-Type', registry.contentType);
+        res.end(metrics);
+      })
+      .catch(() => {
+        res.writeHead(500).end();
+      });
   });
-  server.on('error', (err) => {
+  server.on('error', err => {
     log.error({ err, port }, 'Metrics server error');
   });
   server.listen(port, '0.0.0.0');

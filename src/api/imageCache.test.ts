@@ -1,11 +1,11 @@
+import { loadImage } from '@napi-rs/canvas';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { _resetForTests, loadImageCached } from '@/api/imageCache.js';
 
 vi.mock('@napi-rs/canvas', () => ({
   loadImage: vi.fn(),
 }));
-
-import { loadImage } from '@napi-rs/canvas';
-import { _resetForTests, loadImageCached } from '@/api/imageCache.js';
 
 const mockLoadImage = vi.mocked(loadImage);
 
@@ -66,4 +66,3 @@ describe('loadImageCached', () => {
     vi.restoreAllMocks();
   });
 });
-

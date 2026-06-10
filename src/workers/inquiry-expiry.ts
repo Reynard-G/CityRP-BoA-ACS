@@ -34,7 +34,10 @@ async function run(): Promise<void> {
           .returning({ id: hardInquiries.id });
 
         if (marked.length === 0) {
-          log.info({ inquiryId: inquiry.id }, 'Inquiry already restored by another process, skipping');
+          log.info(
+            { inquiryId: inquiry.id },
+            'Inquiry already restored by another process, skipping',
+          );
           return;
         }
 
@@ -43,7 +46,8 @@ async function run(): Promise<void> {
           .from(citizens)
           .where(eq(citizens.id, inquiry.citizenId))
           .for('update');
-        if (!citizenRow) throw new Error(`Citizen ${inquiry.citizenId} not found during inquiry restore`);
+        if (!citizenRow)
+          throw new Error(`Citizen ${inquiry.citizenId} not found during inquiry restore`);
 
         const newScore = clampScore(citizenRow.currentScore + INQUIRY_RESTORE_DELTA);
         const effectiveDelta = newScore - citizenRow.currentScore;
@@ -65,7 +69,10 @@ async function run(): Promise<void> {
           });
         }
 
-        log.info({ inquiryId: inquiry.id, citizenId: inquiry.citizenId, newScore }, 'Inquiry restored');
+        log.info(
+          { inquiryId: inquiry.id, citizenId: inquiry.citizenId, newScore },
+          'Inquiry restored',
+        );
       });
     } catch (err) {
       log.error(

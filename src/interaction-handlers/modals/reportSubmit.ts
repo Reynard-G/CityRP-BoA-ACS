@@ -39,7 +39,9 @@ export function buildReportModal(
         return new StringSelectMenuOptionBuilder()
           .setLabel(label.slice(0, 100))
           .setValue(String(t.id))
-          .setDescription(`Tradeline #${t.id} · opened ${t.openedAt.toUTC().toFormat('yyyy-MM-dd')}`)
+          .setDescription(
+            `Tradeline #${t.id} · opened ${t.openedAt.toUTC().toFormat('yyyy-MM-dd')}`,
+          )
           .setDefault(initialValues?.tradelineId === t.id);
       }),
     );

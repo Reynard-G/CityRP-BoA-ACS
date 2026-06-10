@@ -4,17 +4,26 @@ import { MessageFlags } from 'discord-api-types/v10';
 import { AttachmentBuilder } from 'discord.js';
 import { DateTime } from 'luxon';
 
+import { resolveIGN } from '@/api/minecraft.js';
 import { getCitizen, getCitizensByIds } from '@/db/queries/citizens.js';
-import { getAvailableMonths, getReportBatch, getTradelineUpdatesForBatch } from '@/db/queries/reports.js';
-import { closeTradeline, getOpenTradelines, getTradeline, openTradeline } from '@/db/queries/tradelines.js';
+import {
+  getAvailableMonths,
+  getReportBatch,
+  getTradelineUpdatesForBatch,
+} from '@/db/queries/reports.js';
+import {
+  closeTradeline,
+  getOpenTradelines,
+  getTradeline,
+  openTradeline,
+} from '@/db/queries/tradelines.js';
 import { buildReportModal } from '@/interaction-handlers/modals/reportSubmit.js';
 import logger from '@/logger.js';
 import { buildReportViewCard } from '@/ui/cards/report.js';
 import { pendingEmbed, warningEmbed } from '@/ui/embeds.js';
 import { PermissionError } from '@/utils/errors.js';
-import { resolveIGN } from '@/api/minecraft.js';
-import { isBankStaff, isGovernor, requireBankStaff } from '@/utils/permissions.js';
 import { formatMoney } from '@/utils/formatters.js';
+import { isBankStaff, isGovernor, requireBankStaff } from '@/utils/permissions.js';
 
 export class ReportCommand extends Subcommand {
   public constructor(context: Subcommand.LoaderContext, options: Subcommand.Options) {
@@ -327,7 +336,9 @@ export class ReportCommand extends Subcommand {
     const closed = await closeTradeline(tradelineId, interaction.user.id);
     if (!closed) {
       await interaction.editReply({
-        embeds: [warningEmbed('Already Closed', `Tradeline \`${tradelineId}\` was already closed.`)],
+        embeds: [
+          warningEmbed('Already Closed', `Tradeline \`${tradelineId}\` was already closed.`),
+        ],
       });
       return;
     }
@@ -340,10 +351,7 @@ export class ReportCommand extends Subcommand {
       ],
     });
 
-    logger.info(
-      { tradelineId, guildId, citizenId: tradeline.citizenId },
-      'Tradeline closed',
-    );
+    logger.info({ tradelineId, guildId, citizenId: tradeline.citizenId }, 'Tradeline closed');
   }
 
   public async chatInputLoanList(

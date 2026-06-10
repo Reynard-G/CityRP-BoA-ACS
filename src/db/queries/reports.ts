@@ -4,7 +4,7 @@ import { DateTime } from 'luxon';
 
 import { db } from '@/db/client.js';
 import { reportBatches, tradelineUpdates, tradelines } from '@/db/schema.js';
-import type { ReportBatch, PaymentStatus, TradelineUpdate } from '@/types/index.js';
+import type { PaymentStatus, ReportBatch, TradelineUpdate } from '@/types/index.js';
 
 type ReportBatchRow = {
   id: number;
@@ -36,12 +36,7 @@ async function fetchReportBatches(filter: SQL | undefined): Promise<ReportBatchR
     .from(reportBatches)
     .leftJoin(tradelineUpdates, eq(tradelineUpdates.batchId, reportBatches.id))
     .where(filter)
-    .groupBy(
-      reportBatches.id,
-      reportBatches.guildId,
-      reportBatches.month,
-      reportBatches.createdAt,
-    );
+    .groupBy(reportBatches.id, reportBatches.guildId, reportBatches.month, reportBatches.createdAt);
 }
 
 function toReportBatch(r: ReportBatchRow): ReportBatch {

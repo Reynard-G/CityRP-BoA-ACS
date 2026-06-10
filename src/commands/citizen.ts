@@ -3,18 +3,18 @@ import { Subcommand } from '@sapphire/plugin-subcommands';
 import { MessageFlags } from 'discord-api-types/v10';
 import { AttachmentBuilder } from 'discord.js';
 
+import { buildBodyUrl } from '@/api/discord.js';
+import { lookupByIGN } from '@/api/minecraft.js';
 import {
   getCitizen,
   getCitizenByMinecraftUuid,
   getOrCreateCitizen,
   unlinkCitizenMinecraft,
 } from '@/db/queries/citizens.js';
+import { buildCitizenConfirmRow } from '@/interaction-handlers/buttons/citizen/_shared.js';
 import logger from '@/logger.js';
 import { buildCitizenConfirmCard, buildCitizenUnlinkCard } from '@/ui/cards/citizen.js';
-import { buildBodyUrl } from '@/api/discord.js';
-import { buildCitizenConfirmRow } from '@/interaction-handlers/buttons/citizen/_shared.js';
 import { warningEmbed } from '@/ui/embeds.js';
-import { lookupByIGN } from '@/api/minecraft.js';
 import { requireGovernor } from '@/utils/permissions.js';
 
 export class CitizenCommand extends Subcommand {

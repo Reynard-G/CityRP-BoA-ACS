@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { lookupByIGN } from '@/api/minecraft.js';
+
 // minecraft.ts throws at load without PLAYERDB_USER_AGENT, so it must be set
 // before the import is evaluated.
 vi.hoisted(() => {
@@ -10,8 +12,6 @@ vi.mock('@/db/queries/citizens.js', () => ({
   getCitizenByMinecraftUuid: vi.fn(),
   updateCitizenIgnCache: vi.fn(),
 }));
-
-import { lookupByIGN } from '@/api/minecraft.js';
 
 const NOTCH_UUID = '069a79f4-44e9-4726-a5be-fca90e38aaf5';
 

@@ -1,8 +1,20 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { DebtTier, PaymentStatus, ScoreEventType } from '@/types/index.js';
-import { ACTIVE_PARTICIPANT_REASON, calculateDelta, deriveTier, planScoring, resolveBalance, selectActiveParticipants } from './report-processing-logic.js';
-import type { ActiveParticipantInput, DebtTierThreshold, PlanItem } from './report-processing-logic.js';
+
+import {
+  ACTIVE_PARTICIPANT_REASON,
+  calculateDelta,
+  deriveTier,
+  planScoring,
+  resolveBalance,
+  selectActiveParticipants,
+} from './report-processing-logic.js';
+import type {
+  ActiveParticipantInput,
+  DebtTierThreshold,
+  PlanItem,
+} from './report-processing-logic.js';
 
 // --- deriveTier --------------------------------------------------------------
 
@@ -17,12 +29,15 @@ describe('deriveTier', () => {
   it('MICRO mid-range', () => expect(deriveTier(2500, THRESHOLDS)).toBe(DebtTier.MICRO));
   it('STANDARD lower bound', () => expect(deriveTier(5001, THRESHOLDS)).toBe(DebtTier.STANDARD));
   it('MAJOR lower bound', () => expect(deriveTier(25000, THRESHOLDS)).toBe(DebtTier.MAJOR));
-  it('5000.50 falls to MICRO (lower-bound wins)', () => expect(deriveTier(5000.50, THRESHOLDS)).toBe(DebtTier.MICRO));
-  it('24999.50 falls to STANDARD', () => expect(deriveTier(24999.50, THRESHOLDS)).toBe(DebtTier.STANDARD));
-  it('0.50 is un-tierable (null)', () => expect(deriveTier(0.50, THRESHOLDS)).toBeNull());
+  it('5000.50 falls to MICRO (lower-bound wins)', () =>
+    expect(deriveTier(5000.5, THRESHOLDS)).toBe(DebtTier.MICRO));
+  it('24999.50 falls to STANDARD', () =>
+    expect(deriveTier(24999.5, THRESHOLDS)).toBe(DebtTier.STANDARD));
+  it('0.50 is un-tierable (null)', () => expect(deriveTier(0.5, THRESHOLDS)).toBeNull());
   it('0 is un-tierable (null)', () => expect(deriveTier(0, THRESHOLDS)).toBeNull());
   it('negative is un-tierable (null)', () => expect(deriveTier(-100, THRESHOLDS)).toBeNull());
-  it('empty thresholds is a config error (throws)', () => expect(() => deriveTier(2500, [])).toThrow());
+  it('empty thresholds is a config error (throws)', () =>
+    expect(() => deriveTier(2500, [])).toThrow());
 });
 
 // --- resolveBalance ----------------------------------------------------------
@@ -45,36 +60,53 @@ describe('resolveBalance', () => {
 
 describe('calculateDelta', () => {
   describe('ON_TIME without SBB', () => {
-    it('MICRO: +10', () => expect(calculateDelta(PaymentStatus.ON_TIME, DebtTier.MICRO, false)).toBe(10));
-    it('STANDARD: +20', () => expect(calculateDelta(PaymentStatus.ON_TIME, DebtTier.STANDARD, false)).toBe(20));
-    it('MAJOR: +30', () => expect(calculateDelta(PaymentStatus.ON_TIME, DebtTier.MAJOR, false)).toBe(30));
+    it('MICRO: +10', () =>
+      expect(calculateDelta(PaymentStatus.ON_TIME, DebtTier.MICRO, false)).toBe(10));
+    it('STANDARD: +20', () =>
+      expect(calculateDelta(PaymentStatus.ON_TIME, DebtTier.STANDARD, false)).toBe(20));
+    it('MAJOR: +30', () =>
+      expect(calculateDelta(PaymentStatus.ON_TIME, DebtTier.MAJOR, false)).toBe(30));
   });
 
   describe('ON_TIME with SBB', () => {
-    it('MICRO: +10 base + 5 SBB = +15', () => expect(calculateDelta(PaymentStatus.ON_TIME, DebtTier.MICRO, true)).toBe(15));
-    it('STANDARD: +20 base + 10 SBB = +30', () => expect(calculateDelta(PaymentStatus.ON_TIME, DebtTier.STANDARD, true)).toBe(30));
-    it('MAJOR: +30 base + 15 SBB = +45', () => expect(calculateDelta(PaymentStatus.ON_TIME, DebtTier.MAJOR, true)).toBe(45));
+    it('MICRO: +10 base + 5 SBB = +15', () =>
+      expect(calculateDelta(PaymentStatus.ON_TIME, DebtTier.MICRO, true)).toBe(15));
+    it('STANDARD: +20 base + 10 SBB = +30', () =>
+      expect(calculateDelta(PaymentStatus.ON_TIME, DebtTier.STANDARD, true)).toBe(30));
+    it('MAJOR: +30 base + 15 SBB = +45', () =>
+      expect(calculateDelta(PaymentStatus.ON_TIME, DebtTier.MAJOR, true)).toBe(45));
   });
 
   describe('LATE (SBB ignored)', () => {
-    it('MICRO: -10', () => expect(calculateDelta(PaymentStatus.LATE, DebtTier.MICRO, false)).toBe(-10));
-    it('STANDARD: -30', () => expect(calculateDelta(PaymentStatus.LATE, DebtTier.STANDARD, false)).toBe(-30));
-    it('MAJOR: -50', () => expect(calculateDelta(PaymentStatus.LATE, DebtTier.MAJOR, false)).toBe(-50));
-    it('qualifies_for_sbb is ignored on LATE', () => expect(calculateDelta(PaymentStatus.LATE, DebtTier.MAJOR, true)).toBe(-50));
+    it('MICRO: -10', () =>
+      expect(calculateDelta(PaymentStatus.LATE, DebtTier.MICRO, false)).toBe(-10));
+    it('STANDARD: -30', () =>
+      expect(calculateDelta(PaymentStatus.LATE, DebtTier.STANDARD, false)).toBe(-30));
+    it('MAJOR: -50', () =>
+      expect(calculateDelta(PaymentStatus.LATE, DebtTier.MAJOR, false)).toBe(-50));
+    it('qualifies_for_sbb is ignored on LATE', () =>
+      expect(calculateDelta(PaymentStatus.LATE, DebtTier.MAJOR, true)).toBe(-50));
   });
 
   describe('DEFAULT (SBB ignored)', () => {
-    it('MICRO: -50', () => expect(calculateDelta(PaymentStatus.DEFAULT, DebtTier.MICRO, false)).toBe(-50));
-    it('STANDARD: -100', () => expect(calculateDelta(PaymentStatus.DEFAULT, DebtTier.STANDARD, false)).toBe(-100));
-    it('MAJOR: -200', () => expect(calculateDelta(PaymentStatus.DEFAULT, DebtTier.MAJOR, false)).toBe(-200));
-    it('qualifies_for_sbb is ignored on DEFAULT', () => expect(calculateDelta(PaymentStatus.DEFAULT, DebtTier.MAJOR, true)).toBe(-200));
+    it('MICRO: -50', () =>
+      expect(calculateDelta(PaymentStatus.DEFAULT, DebtTier.MICRO, false)).toBe(-50));
+    it('STANDARD: -100', () =>
+      expect(calculateDelta(PaymentStatus.DEFAULT, DebtTier.STANDARD, false)).toBe(-100));
+    it('MAJOR: -200', () =>
+      expect(calculateDelta(PaymentStatus.DEFAULT, DebtTier.MAJOR, false)).toBe(-200));
+    it('qualifies_for_sbb is ignored on DEFAULT', () =>
+      expect(calculateDelta(PaymentStatus.DEFAULT, DebtTier.MAJOR, true)).toBe(-200));
   });
 });
 
 // --- selectActiveParticipants ------------------------------------------------
 
 describe('selectActiveParticipants', () => {
-  function apItem(overrides: Partial<ActiveParticipantInput> & Pick<ActiveParticipantInput, 'citizenId' | 'outstandingBal'>): ActiveParticipantInput {
+  function apItem(
+    overrides: Partial<ActiveParticipantInput> &
+      Pick<ActiveParticipantInput, 'citizenId' | 'outstandingBal'>,
+  ): ActiveParticipantInput {
     return { batchId: 1, notify: false, ...overrides };
   }
 
@@ -88,7 +120,9 @@ describe('selectActiveParticipants', () => {
   });
 
   it('does not award a citizen whose only loan is fully repaid ($0)', () => {
-    expect(selectActiveParticipants([apItem({ citizenId: 'c1', outstandingBal: 0 })])).toHaveLength(0);
+    expect(selectActiveParticipants([apItem({ citizenId: 'c1', outstandingBal: 0 })])).toHaveLength(
+      0,
+    );
   });
 
   it('awards a citizen once even when they have multiple positive-balance loans', () => {
@@ -139,7 +173,9 @@ function makePlanItem(
 }
 
 describe('planScoring', () => {
-  beforeEach(() => { _pid = 0; });
+  beforeEach(() => {
+    _pid = 0;
+  });
 
   it('emits a loan delta then an AP delta for an on-time borrower with active debt', () => {
     const plan = planScoring(
@@ -150,10 +186,26 @@ describe('planScoring', () => {
     );
     expect(plan.flagged).toHaveLength(0);
     expect(plan.deltas).toEqual([
-      { citizenId: 'c1', nominalDelta: 10, eventType: ScoreEventType.LOAN, reason: 'On Time payment (MICRO debt)', batchId: 1, notify: false },
-      { citizenId: 'c1', nominalDelta: 5, eventType: ScoreEventType.ACTIVE_PARTICIPANT, reason: ACTIVE_PARTICIPANT_REASON, batchId: 1, notify: false },
+      {
+        citizenId: 'c1',
+        nominalDelta: 10,
+        eventType: ScoreEventType.LOAN,
+        reason: 'On Time payment (MICRO debt)',
+        batchId: 1,
+        notify: false,
+      },
+      {
+        citizenId: 'c1',
+        nominalDelta: 5,
+        eventType: ScoreEventType.ACTIVE_PARTICIPANT,
+        reason: ACTIVE_PARTICIPANT_REASON,
+        batchId: 1,
+        notify: false,
+      },
     ]);
-    expect(plan.scoredLabels).toEqual([{ payment_status: PaymentStatus.ON_TIME, tier: DebtTier.MICRO }]);
+    expect(plan.scoredLabels).toEqual([
+      { payment_status: PaymentStatus.ON_TIME, tier: DebtTier.MICRO },
+    ]);
   });
 
   it('flags an un-tierable balance (no loan delta) but still awards AP for the active debt', () => {
@@ -164,10 +216,19 @@ describe('planScoring', () => {
       new Set(),
     );
     expect(plan.scoredLabels).toHaveLength(0); // un-tierable -> no loan delta
-    expect(plan.flagged).toEqual([{ updateId: 7, citizenId: 'c1', batchId: 1, reason: 'Un-tierable balance: 0.5' }]);
+    expect(plan.flagged).toEqual([
+      { updateId: 7, citizenId: 'c1', batchId: 1, reason: 'Un-tierable balance: 0.5' },
+    ]);
     // outstanding_bal 0.5 > 0 is active debt, so the citizen still earns Active Participant
     expect(plan.deltas).toEqual([
-      { citizenId: 'c1', nominalDelta: 5, eventType: ScoreEventType.ACTIVE_PARTICIPANT, reason: ACTIVE_PARTICIPANT_REASON, batchId: 1, notify: false },
+      {
+        citizenId: 'c1',
+        nominalDelta: 5,
+        eventType: ScoreEventType.ACTIVE_PARTICIPANT,
+        reason: ACTIVE_PARTICIPANT_REASON,
+        batchId: 1,
+        notify: false,
+      },
     ]);
   });
 
@@ -178,7 +239,9 @@ describe('planScoring', () => {
       new Map([[10, 3000]]), // DB prior non-zero -> MICRO, not STANDARD-from-original
       new Set(),
     );
-    expect(plan.scoredLabels).toEqual([{ payment_status: PaymentStatus.ON_TIME, tier: DebtTier.MICRO }]);
+    expect(plan.scoredLabels).toEqual([
+      { payment_status: PaymentStatus.ON_TIME, tier: DebtTier.MICRO },
+    ]);
     expect(plan.deltas.some(d => d.reason === ACTIVE_PARTICIPANT_REASON)).toBe(false); // zero balance -> not AP
   });
 
@@ -186,7 +249,7 @@ describe('planScoring', () => {
     const items = [
       makePlanItem({ citizenId: 'c1', outstandingBal: 50000, tradelineId: 1 }), // MAJOR
       makePlanItem({ citizenId: 'c1', outstandingBal: 10000, tradelineId: 2 }), // STANDARD
-      makePlanItem({ citizenId: 'c1', outstandingBal: 2000, tradelineId: 3 }),  // MICRO
+      makePlanItem({ citizenId: 'c1', outstandingBal: 2000, tradelineId: 3 }), // MICRO
     ];
     const plan = planScoring(items, THRESHOLDS, new Map(), new Set());
     expect(plan.scoredLabels).toHaveLength(3); // all three, no cap
@@ -218,15 +281,34 @@ describe('planScoring', () => {
     );
     // loan delta still emitted; NO AP delta
     expect(plan.deltas).toEqual([
-      { citizenId: 'c1', nominalDelta: 10, eventType: ScoreEventType.LOAN, reason: 'On Time payment (MICRO debt)', batchId: 1, notify: false },
+      {
+        citizenId: 'c1',
+        nominalDelta: 10,
+        eventType: ScoreEventType.LOAN,
+        reason: 'On Time payment (MICRO debt)',
+        batchId: 1,
+        notify: false,
+      },
     ]);
   });
 
   it('carries forward the in-batch prior balance for a same-batch zeroing payment', () => {
     // week 3 ($1,200, MICRO) then week 4 ($0): week 4 tiers against $1,200, not originalBal.
     const items = [
-      makePlanItem({ id: 1, citizenId: 'c1', outstandingBal: 1200, originalBal: 8000, tradelineId: 5 }),
-      makePlanItem({ id: 2, citizenId: 'c1', outstandingBal: 0, originalBal: 8000, tradelineId: 5 }),
+      makePlanItem({
+        id: 1,
+        citizenId: 'c1',
+        outstandingBal: 1200,
+        originalBal: 8000,
+        tradelineId: 5,
+      }),
+      makePlanItem({
+        id: 2,
+        citizenId: 'c1',
+        outstandingBal: 0,
+        originalBal: 8000,
+        tradelineId: 5,
+      }),
     ];
     const plan = planScoring(items, THRESHOLDS, new Map(), new Set());
     // both tier to MICRO ($1,200 and the carried-forward $1,200); NOT STANDARD ($8,000 original)

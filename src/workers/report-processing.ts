@@ -15,13 +15,13 @@ import logger, { shutdownLogger } from '@/logger.js';
 import {
   errorsTotal,
   reportProcessingRuns,
-  tradelineUpdatesFlaggedTotal,
   scoreEventsTotal,
+  tradelineUpdatesFlaggedTotal,
 } from '@/metrics.js';
 import { DebtTier, GuildStatus, ScoreEventType } from '@/types/index.js';
 import { clampScore } from '@/utils/scoreTier.js';
 
-import { DebtTierThreshold, PlanItem, planScoring, ScoreDelta } from './report-processing-logic.js';
+import { DebtTierThreshold, PlanItem, ScoreDelta, planScoring } from './report-processing-logic.js';
 
 const log = logger.child({ component: 'report-processing' });
 
@@ -125,7 +125,10 @@ async function fetchCitizensWithApThisMonth(month: string): Promise<Set<string>>
     .from(scoreEvents)
     .innerJoin(reportBatches, eq(reportBatches.id, scoreEvents.batchId))
     .where(
-      and(eq(reportBatches.month, month), eq(scoreEvents.eventType, ScoreEventType.ACTIVE_PARTICIPANT)),
+      and(
+        eq(reportBatches.month, month),
+        eq(scoreEvents.eventType, ScoreEventType.ACTIVE_PARTICIPANT),
+      ),
     );
   return new Set(rows.map(r => r.citizenId));
 }
@@ -154,10 +157,14 @@ async function applyScoreDelta(tx: Tx, delta: ScoreDelta): Promise<void> {
   const newScore = clampScore(citizenRow.currentScore + nominalDelta);
   const effectiveDelta = newScore - citizenRow.currentScore;
 
-  await tx.insert(scoreEvents).values({ citizenId, nominalDelta, effectiveDelta, eventType, reason, batchId });
+  await tx
+    .insert(scoreEvents)
+    .values({ citizenId, nominalDelta, effectiveDelta, eventType, reason, batchId });
 
   if (notify) {
-    await tx.insert(pendingNotifications).values({ citizenId, delta: effectiveDelta, newScore, reason });
+    await tx
+      .insert(pendingNotifications)
+      .values({ citizenId, delta: effectiveDelta, newScore, reason });
   }
 }
 
@@ -195,7 +202,13 @@ async function processMonth(month: string, thresholds: DebtTierThreshold[]): Pro
     if (plan.flagged.length > 0) tradelineUpdatesFlaggedTotal.inc(plan.flagged.length);
     for (const f of plan.flagged) {
       log.warn(
-        { month, updateId: f.updateId, citizenId: f.citizenId, batchId: f.batchId, reason: f.reason },
+        {
+          month,
+          updateId: f.updateId,
+          citizenId: f.citizenId,
+          batchId: f.batchId,
+          reason: f.reason,
+        },
         'Skipped un-tierable tradeline update (no score event emitted)',
       );
     }

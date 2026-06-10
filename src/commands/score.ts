@@ -3,30 +3,23 @@ import { Subcommand } from '@sapphire/plugin-subcommands';
 import { MessageFlags } from 'discord-api-types/v10';
 import { AttachmentBuilder } from 'discord.js';
 
+import { buildHeadUrl, fetchDisplayName } from '@/api/discord.js';
 import { getOrCreateCitizen } from '@/db/queries/citizens.js';
 import {
   applyHardInquiry,
   applyScoreAdjustment,
   getActiveHardInquiryCount,
 } from '@/db/queries/scores.js';
-import { renderScoreHistoryPage } from '@/ui/views/scoreHistory.js';
-import { renderScoreCheck } from '@/ui/views/scoreCheck.js';
-import { hardInquiriesTotal } from '@/metrics.js';
 import logger from '@/logger.js';
-import {
-  buildScoreAdjustCard,
-  buildScoreInquiryCard,
-} from '@/ui/cards/score.js';
-import { buildHeadUrl, fetchDisplayName } from '@/api/discord.js';
+import { hardInquiriesTotal } from '@/metrics.js';
+import { buildScoreAdjustCard, buildScoreInquiryCard } from '@/ui/cards/score.js';
 import { infoEmbed, warningEmbed } from '@/ui/embeds.js';
+import { renderScoreCheck } from '@/ui/views/scoreCheck.js';
+import { renderScoreHistoryPage } from '@/ui/views/scoreHistory.js';
 import { PermissionError } from '@/utils/errors.js';
-import { SCORE_MAX, SCORE_MIN } from '@/utils/scoreTier.js';
 import { notifyScoreChange } from '@/utils/notifications.js';
-import {
-  isGovernor,
-  requireBankStaff,
-  requireGovernorInBoA,
-} from '@/utils/permissions.js';
+import { isGovernor, requireBankStaff, requireGovernorInBoA } from '@/utils/permissions.js';
+import { SCORE_MAX, SCORE_MIN } from '@/utils/scoreTier.js';
 
 export class ScoreCommand extends Subcommand {
   public constructor(context: Subcommand.LoaderContext, options: Subcommand.Options) {
@@ -117,7 +110,9 @@ export class ScoreCommand extends Subcommand {
 
     if (targetUser.bot) {
       await interaction.editReply({
-        embeds: [warningEmbed('Invalid User', 'This account is not allowed to have a credit score.')],
+        embeds: [
+          warningEmbed('Invalid User', 'This account is not allowed to have a credit score.'),
+        ],
       });
       return;
     }
@@ -144,7 +139,9 @@ export class ScoreCommand extends Subcommand {
 
     if (targetUser.bot) {
       await interaction.editReply({
-        embeds: [warningEmbed('Invalid User', 'This account is not allowed to have a credit score.')],
+        embeds: [
+          warningEmbed('Invalid User', 'This account is not allowed to have a credit score.'),
+        ],
       });
       return;
     }
@@ -164,7 +161,9 @@ export class ScoreCommand extends Subcommand {
 
     if (targetUser.bot) {
       await interaction.editReply({
-        embeds: [warningEmbed('Invalid User', 'This account is not allowed to have a credit score.')],
+        embeds: [
+          warningEmbed('Invalid User', 'This account is not allowed to have a credit score.'),
+        ],
       });
       return;
     }
@@ -174,7 +173,10 @@ export class ScoreCommand extends Subcommand {
     const targetId = targetUser.id;
 
     if (delta === 0) {
-      logger.debug({ requestedBy: interaction.user.id, targetId }, 'Zero-delta adjustment rejected');
+      logger.debug(
+        { requestedBy: interaction.user.id, targetId },
+        'Zero-delta adjustment rejected',
+      );
       await interaction.editReply({
         embeds: [warningEmbed('No Change', 'Delta must be non-zero.')],
       });
@@ -242,7 +244,9 @@ export class ScoreCommand extends Subcommand {
 
     if (targetUser.bot) {
       await interaction.editReply({
-        embeds: [warningEmbed('Invalid User', 'This account is not allowed to have a credit score.')],
+        embeds: [
+          warningEmbed('Invalid User', 'This account is not allowed to have a credit score.'),
+        ],
       });
       return;
     }
@@ -259,7 +263,10 @@ export class ScoreCommand extends Subcommand {
     const targetId = targetUser.id;
     const citizen = await getOrCreateCitizen(targetId, targetUser.username);
 
-    const { expiresAt, oldScore, newScore, effectiveDelta } = await applyHardInquiry(targetId, interaction.guildId!);
+    const { expiresAt, oldScore, newScore, effectiveDelta } = await applyHardInquiry(
+      targetId,
+      interaction.guildId!,
+    );
 
     hardInquiriesTotal.inc();
 

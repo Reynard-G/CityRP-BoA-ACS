@@ -1,11 +1,12 @@
+import { fileURLToPath } from 'node:url';
+
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import type { Canvas, Image, SKRSContext2D } from '@napi-rs/canvas';
 import { readFileSync } from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'node:url';
 
-import logger from '@/logger.js';
 import { loadImageCached } from '@/api/imageCache.js';
+import logger from '@/logger.js';
 
 const FONT_FAMILY = 'monospace';
 
@@ -94,7 +95,11 @@ export class CardBuilder {
 
     this.ctx.font = `bold 14px ${FONT_FAMILY}`;
     this.ctx.fillStyle = TOKENS.COLORS.GOLD;
-    this.ctx.fillText(title.toUpperCase(), textX, centerY - 10 + TOKENS.SPACING.TEXT_BASELINE_OFFSET);
+    this.ctx.fillText(
+      title.toUpperCase(),
+      textX,
+      centerY - 10 + TOKENS.SPACING.TEXT_BASELINE_OFFSET,
+    );
 
     this.ctx.font = `12px ${FONT_FAMILY}`;
     this.ctx.fillStyle = TOKENS.COLORS.HEADER_MUTED;
@@ -175,7 +180,11 @@ export class CardBuilder {
     this.ctx.font = `11px ${FONT_FAMILY}`;
     this.ctx.fillStyle = TOKENS.COLORS.HEADER_MUTED;
     const rightW = this.ctx.measureText(opts.rightText).width;
-    this.ctx.fillText(opts.rightText, this.width - TOKENS.SPACING.PAD_X - rightW, midY + TOKENS.SPACING.TEXT_BASELINE_OFFSET);
+    this.ctx.fillText(
+      opts.rightText,
+      this.width - TOKENS.SPACING.PAD_X - rightW,
+      midY + TOKENS.SPACING.TEXT_BASELINE_OFFSET,
+    );
 
     this.y += rowHeight;
   }
@@ -187,7 +196,11 @@ export class CardBuilder {
 
       this.ctx.font = `11px ${FONT_FAMILY}`;
       this.ctx.fillStyle = TOKENS.COLORS.KEY;
-      this.ctx.fillText(row.key.toUpperCase(), TOKENS.SPACING.PAD_X, midY + TOKENS.SPACING.TEXT_BASELINE_OFFSET);
+      this.ctx.fillText(
+        row.key.toUpperCase(),
+        TOKENS.SPACING.PAD_X,
+        midY + TOKENS.SPACING.TEXT_BASELINE_OFFSET,
+      );
 
       this.ctx.font = `12.5px ${FONT_FAMILY}`;
       this.ctx.fillStyle = row.color ?? TOKENS.COLORS.WHITE;
@@ -198,7 +211,11 @@ export class CardBuilder {
       if (val !== row.value) val = val.slice(0, -1) + '...';
 
       const valW = this.ctx.measureText(val).width;
-      this.ctx.fillText(val, this.width - TOKENS.SPACING.PAD_X - valW, midY + TOKENS.SPACING.TEXT_BASELINE_OFFSET);
+      this.ctx.fillText(
+        val,
+        this.width - TOKENS.SPACING.PAD_X - valW,
+        midY + TOKENS.SPACING.TEXT_BASELINE_OFFSET,
+      );
 
       this.drawSeparator(this.y + TOKENS.SPACING.ROW_H);
       this.y += TOKENS.SPACING.ROW_H;
@@ -236,7 +253,11 @@ export class CardBuilder {
       this.ctx.fillStyle = TOKENS.COLORS.HEADER_MUTED;
       this.ctx.textBaseline = 'middle';
       const midRowY = this.y + TOKENS.SPACING.TABLE_ROW_H / 2;
-      this.ctx.fillText(opts.emptyText ?? '(no items)', TOKENS.SPACING.PAD_X, midRowY + TOKENS.SPACING.TEXT_BASELINE_OFFSET);
+      this.ctx.fillText(
+        opts.emptyText ?? '(no items)',
+        TOKENS.SPACING.PAD_X,
+        midRowY + TOKENS.SPACING.TEXT_BASELINE_OFFSET,
+      );
       this.y += TOKENS.SPACING.TABLE_ROW_H;
     } else {
       for (const row of opts.rows) {
@@ -281,9 +302,17 @@ export class CardBuilder {
     this.ctx.textBaseline = 'middle';
     const midY = footerY + TOKENS.SPACING.FOOTER_H / 2;
 
-    this.ctx.fillText(leftText.toUpperCase(), TOKENS.SPACING.PAD_X, midY + TOKENS.SPACING.TEXT_BASELINE_OFFSET);
+    this.ctx.fillText(
+      leftText.toUpperCase(),
+      TOKENS.SPACING.PAD_X,
+      midY + TOKENS.SPACING.TEXT_BASELINE_OFFSET,
+    );
     const dateW = this.ctx.measureText(rightText).width;
-    this.ctx.fillText(rightText, this.width - TOKENS.SPACING.PAD_X - dateW, midY + TOKENS.SPACING.TEXT_BASELINE_OFFSET);
+    this.ctx.fillText(
+      rightText,
+      this.width - TOKENS.SPACING.PAD_X - dateW,
+      midY + TOKENS.SPACING.TEXT_BASELINE_OFFSET,
+    );
   }
 
   public skip(px: number): void {

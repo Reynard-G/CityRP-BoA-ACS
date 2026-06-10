@@ -2,6 +2,7 @@ import { InteractionHandler, InteractionHandlerTypes } from '@sapphire/framework
 import type { ButtonInteraction } from 'discord.js';
 
 import { infoEmbed } from '@/ui/embeds.js';
+
 import { CITIZEN_CANCEL_ID } from './_shared.js';
 
 export const customId = CITIZEN_CANCEL_ID;

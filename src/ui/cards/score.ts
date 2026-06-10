@@ -190,7 +190,11 @@ export async function buildScoreInquiryCard(opts: ScoreInquiryCardOpts): Promise
       value: `${opts.oldScore} → ${opts.newScore} pts`,
       color: TOKENS.COLORS.VALUE_RED,
     },
-    { key: 'DELTA', value: `${opts.delta >= 0 ? '+' : ''}${opts.delta} pts`, color: TOKENS.COLORS.VALUE_RED },
+    {
+      key: 'DELTA',
+      value: `${opts.delta >= 0 ? '+' : ''}${opts.delta} pts`,
+      color: TOKENS.COLORS.VALUE_RED,
+    },
     {
       key: 'INQUIRIES',
       value: `${opts.inquiryCount} active`,

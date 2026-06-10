@@ -1,7 +1,7 @@
 import type { Client, Interaction, MessageCreateOptions, MessagePayload, User } from 'discord.js';
 
-import logger from '@/logger.js';
 import { UNKNOWN_HEAD_UUID } from '@/api/minecraft.js';
+import logger from '@/logger.js';
 
 /**
  * Sends a direct message to a user, but only in production. Cloned prod data in

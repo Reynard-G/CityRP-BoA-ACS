@@ -7,6 +7,7 @@ import { Subcommand } from '@sapphire/plugin-subcommands';
 import { ButtonStyle, MessageFlags } from 'discord-api-types/v10';
 import { AttachmentBuilder } from 'discord.js';
 
+import { notifyGuildInSystemChannel } from '@/api/discord.js';
 import {
   approveGuild,
   createGuild,
@@ -21,7 +22,6 @@ import {
   buildBankRegistrationCard,
   buildBankStatusChangeCard,
 } from '@/ui/cards/bank.js';
-import { notifyGuildInSystemChannel } from '@/api/discord.js';
 import { successEmbed, warningEmbed } from '@/ui/embeds.js';
 import { requireGovernorInBoA } from '@/utils/permissions.js';
 

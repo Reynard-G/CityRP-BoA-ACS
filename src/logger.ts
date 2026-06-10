@@ -4,12 +4,16 @@ const isDev = process.env.NODE_ENV !== 'production';
 const logLevel: Level = 'info';
 
 const stdoutStream: StreamEntry['stream'] = isDev
-  ? pino.transport({ target: 'pino-pretty', options: { colorize: true, translateTime: 'SYS:standard', ignore: 'pid,hostname' } })
+  ? pino.transport({
+      target: 'pino-pretty',
+      options: { colorize: true, translateTime: 'SYS:standard', ignore: 'pid,hostname' },
+    })
   : process.stdout;
 
 const streams: StreamEntry[] = [{ level: logLevel, stream: stdoutStream }];
 
-const otlpEndpoint = process.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT ?? process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+const otlpEndpoint =
+  process.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT ?? process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
 
 let otlpTransport: ReturnType<typeof pino.transport> | undefined;
 
@@ -40,7 +44,9 @@ if (otlpEndpoint) {
     },
   });
   otlpTransport.on('error', (err: unknown) => {
-    process.stderr.write(`[pino-otlp transport error] ${err instanceof Error ? err.stack : String(err)}\n`);
+    process.stderr.write(
+      `[pino-otlp transport error] ${err instanceof Error ? err.stack : String(err)}\n`,
+    );
   });
   streams.push({ level: logLevel, stream: otlpTransport });
 }
@@ -67,7 +73,7 @@ export async function shutdownLogger(timeoutMs = 5000): Promise<void> {
   if (!otlpTransport) return;
   const transport = otlpTransport;
   otlpTransport = undefined;
-  await new Promise<void>((resolve) => {
+  await new Promise<void>(resolve => {
     const timer = setTimeout(resolve, timeoutMs);
     transport.once('close', () => {
       clearTimeout(timer);

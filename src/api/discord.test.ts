@@ -1,14 +1,13 @@
+import type { User } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
+
+import { buildBodyUrl, buildHeadUrl, sendDirectMessage } from '@/api/discord.js';
 
 // Importing discord.ts pulls in minecraft.ts, which throws at load without
 // PLAYERDB_USER_AGENT. Mock it so only the UNKNOWN_HEAD_UUID export is provided.
 vi.mock('@/api/minecraft.js', () => ({
   UNKNOWN_HEAD_UUID: '606e2ff0-ed77-4842-9d6c-e1d3321c7838',
 }));
-
-import type { User } from 'discord.js';
-
-import { buildBodyUrl, buildHeadUrl, sendDirectMessage } from '@/api/discord.js';
 
 const MHF_QUESTION_UUID = '606e2ff0-ed77-4842-9d6c-e1d3321c7838';
 const NOTCH_UUID = '069a79f4-44e9-4726-a5be-fca90e38aaf5';
