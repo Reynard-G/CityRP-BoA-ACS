@@ -97,7 +97,7 @@ describe('selectActiveParticipants', () => {
       apItem({ citizenId: 'c1', outstandingBal: 2000, batchId: 11 }),
     ]);
     expect(result).toHaveLength(1);
-    expect(result[0]!.batchId).toBe(10); // attributed to the first qualifying item
+    expect(result[0].batchId).toBe(10); // attributed to the first qualifying item
   });
 
   it('awards when a citizen has a mix of $0 and positive-balance loans', () => {
@@ -106,7 +106,7 @@ describe('selectActiveParticipants', () => {
       apItem({ citizenId: 'c1', outstandingBal: 4000, batchId: 11 }),
     ]);
     expect(result).toHaveLength(1);
-    expect(result[0]!.batchId).toBe(11); // skips the $0 item, attributes to the positive one
+    expect(result[0].batchId).toBe(11); // skips the $0 item, attributes to the positive one
   });
 
   it('applies independently per citizen and propagates notify', () => {
