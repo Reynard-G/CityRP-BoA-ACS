@@ -26,6 +26,17 @@ export default tseslint.config(
       ],
       '@typescript-eslint/no-floating-promises': 'error',
       'no-console': 'error',
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['./*', '../*'],
+              message: "Use the '@/' path alias instead of a relative import.",
+            },
+          ],
+        },
+      ],
     },
   },
   // Relax callback return-type requirement in test files
