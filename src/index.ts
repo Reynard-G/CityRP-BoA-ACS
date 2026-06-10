@@ -55,8 +55,8 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
   await shutdownLogger();
   process.exit(0);
 }
-process.once('SIGTERM', shutdown);
-process.once('SIGINT', shutdown);
+process.once('SIGTERM', signal => void shutdown(signal));
+process.once('SIGINT', signal => void shutdown(signal));
 
 try {
   await client.login(process.env.DISCORD_TOKEN);
