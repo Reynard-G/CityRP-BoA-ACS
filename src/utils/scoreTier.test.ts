@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { SCORE_MAX, SCORE_MIN, clampScore, scoreTierColor, scoreTierLabel } from '@/utils/scoreTier.js';
+import {
+  SCORE_MAX,
+  SCORE_MIN,
+  clampScore,
+  scoreTierColor,
+  scoreTierLabel,
+} from '@/utils/scoreTier.js';
 
 describe('clampScore', () => {
   it('passes through values within range', () => {

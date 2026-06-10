@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { DebtTier, PaymentStatus, ScoreEventType } from '@/types/index.js';
-
 import {
   ACTIVE_PARTICIPANT_REASON,
   calculateDelta,

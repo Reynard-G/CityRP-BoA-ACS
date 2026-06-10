@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import { PaymentStatus } from '@/types/index.js';
-
 import { formatMoney, formatPaymentStatus } from '@/utils/formatters.js';
 
 describe('formatPaymentStatus', () => {
