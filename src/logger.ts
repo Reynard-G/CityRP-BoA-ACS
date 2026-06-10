@@ -1,7 +1,7 @@
 import pino, { type Level, type StreamEntry } from 'pino';
 
 const isDev = process.env.NODE_ENV !== 'production';
-const logLevel = (process.env.LOG_LEVEL ?? 'info') as Level;
+const logLevel: Level = 'info';
 
 const stdoutStream: StreamEntry['stream'] = isDev
   ? pino.transport({ target: 'pino-pretty', options: { colorize: true, translateTime: 'SYS:standard', ignore: 'pid,hostname' } })
