@@ -26,9 +26,9 @@ export function resolveBalance(
 
 const BASE_POINTS: Record<PaymentStatus, Record<DebtTier, number>> = {
   [PaymentStatus.ON_TIME]: {
-    [DebtTier.MICRO]: 10,
-    [DebtTier.STANDARD]: 20,
-    [DebtTier.MAJOR]: 30,
+    [DebtTier.MICRO]: 5,
+    [DebtTier.STANDARD]: 10,
+    [DebtTier.MAJOR]: 15,
   },
   [PaymentStatus.LATE]: {
     [DebtTier.MICRO]: -10,
@@ -43,9 +43,9 @@ const BASE_POINTS: Record<PaymentStatus, Record<DebtTier, number>> = {
 };
 
 const SBB_POINTS: Record<DebtTier, number> = {
-  [DebtTier.MICRO]: 5,
-  [DebtTier.STANDARD]: 10,
-  [DebtTier.MAJOR]: 15,
+  [DebtTier.MICRO]: 2,
+  [DebtTier.STANDARD]: 5,
+  [DebtTier.MAJOR]: 8,
 };
 
 // Active Participant: a flat per-citizen monthly bonus (PDF Monthly Performance

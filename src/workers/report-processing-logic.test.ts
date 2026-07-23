@@ -59,21 +59,21 @@ describe('resolveBalance', () => {
 
 describe('calculateDelta', () => {
   describe('ON_TIME without SBB', () => {
-    it('MICRO: +10', () =>
-      expect(calculateDelta(PaymentStatus.ON_TIME, DebtTier.MICRO, false)).toBe(10));
-    it('STANDARD: +20', () =>
-      expect(calculateDelta(PaymentStatus.ON_TIME, DebtTier.STANDARD, false)).toBe(20));
-    it('MAJOR: +30', () =>
-      expect(calculateDelta(PaymentStatus.ON_TIME, DebtTier.MAJOR, false)).toBe(30));
+    it('MICRO: +5', () =>
+      expect(calculateDelta(PaymentStatus.ON_TIME, DebtTier.MICRO, false)).toBe(5));
+    it('STANDARD: +10', () =>
+      expect(calculateDelta(PaymentStatus.ON_TIME, DebtTier.STANDARD, false)).toBe(10));
+    it('MAJOR: +15', () =>
+      expect(calculateDelta(PaymentStatus.ON_TIME, DebtTier.MAJOR, false)).toBe(15));
   });
 
   describe('ON_TIME with SBB', () => {
-    it('MICRO: +10 base + 5 SBB = +15', () =>
-      expect(calculateDelta(PaymentStatus.ON_TIME, DebtTier.MICRO, true)).toBe(15));
-    it('STANDARD: +20 base + 10 SBB = +30', () =>
-      expect(calculateDelta(PaymentStatus.ON_TIME, DebtTier.STANDARD, true)).toBe(30));
-    it('MAJOR: +30 base + 15 SBB = +45', () =>
-      expect(calculateDelta(PaymentStatus.ON_TIME, DebtTier.MAJOR, true)).toBe(45));
+    it('MICRO: +5 base + 2 SBB = +7', () =>
+      expect(calculateDelta(PaymentStatus.ON_TIME, DebtTier.MICRO, true)).toBe(7));
+    it('STANDARD: +10 base + 5 SBB = +15', () =>
+      expect(calculateDelta(PaymentStatus.ON_TIME, DebtTier.STANDARD, true)).toBe(15));
+    it('MAJOR: +15 base + 8 SBB = +23', () =>
+      expect(calculateDelta(PaymentStatus.ON_TIME, DebtTier.MAJOR, true)).toBe(23));
   });
 
   describe('LATE (SBB ignored)', () => {
@@ -187,7 +187,7 @@ describe('planScoring', () => {
     expect(plan.deltas).toEqual([
       {
         citizenId: 'c1',
-        nominalDelta: 10,
+        nominalDelta: 5,
         eventType: ScoreEventType.LOAN,
         reason: 'On Time payment (MICRO debt)',
         batchId: 1,
@@ -256,7 +256,7 @@ describe('planScoring', () => {
     expect(loanDeltas).toHaveLength(3);
   });
 
-  it('scores four weekly on-time MICRO payments on one tradeline as four +10 deltas', () => {
+  it('scores four weekly on-time MICRO payments on one tradeline as four +5 deltas', () => {
     const items = [
       makePlanItem({ citizenId: 'c1', outstandingBal: 2000, tradelineId: 7 }),
       makePlanItem({ citizenId: 'c1', outstandingBal: 1500, tradelineId: 7 }),
@@ -266,7 +266,7 @@ describe('planScoring', () => {
     const plan = planScoring(items, THRESHOLDS, new Map(), new Set());
     const loanDeltas = plan.deltas.filter(d => d.reason !== ACTIVE_PARTICIPANT_REASON);
     expect(loanDeltas).toHaveLength(4);
-    expect(loanDeltas.every(d => d.nominalDelta === 10)).toBe(true);
+    expect(loanDeltas.every(d => d.nominalDelta === 5)).toBe(true);
     // AP still once for the citizen
     expect(plan.deltas.filter(d => d.reason === ACTIVE_PARTICIPANT_REASON)).toHaveLength(1);
   });
@@ -282,7 +282,7 @@ describe('planScoring', () => {
     expect(plan.deltas).toEqual([
       {
         citizenId: 'c1',
-        nominalDelta: 10,
+        nominalDelta: 5,
         eventType: ScoreEventType.LOAN,
         reason: 'On Time payment (MICRO debt)',
         batchId: 1,
