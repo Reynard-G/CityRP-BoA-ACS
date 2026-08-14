@@ -263,7 +263,7 @@ export class BankCommand extends Subcommand {
       await createGuild(guildId, bankName, staffRoleId);
     }
 
-    const approvalChannelId = process.env.BOA_APPROVAL_CHANNEL_ID!;
+    const approvalChannelId = process.env.BOA_AUDIT_LOG_CHANNEL_ID!;
     const approvalChannel = await interaction.client.channels.fetch(approvalChannelId);
 
     if (!approvalChannel || !approvalChannel.isSendable()) {

@@ -16,9 +16,9 @@ export class GuildCreateListener extends Listener {
     const existing = await getGuild(guild.id);
     if (existing) return;
 
-    const approvalChannelId = process.env.BOA_APPROVAL_CHANNEL_ID;
+    const approvalChannelId = process.env.BOA_AUDIT_LOG_CHANNEL_ID;
     if (!approvalChannelId) {
-      logger.warn({}, 'BOA_APPROVAL_CHANNEL_ID not set, cannot notify BoA of new guild');
+      logger.warn({}, 'BOA_AUDIT_LOG_CHANNEL_ID not set, cannot notify BoA of new guild');
       return;
     }
 

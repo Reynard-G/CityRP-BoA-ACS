@@ -21,7 +21,7 @@ const requiredEnvVars = [
   'DISCORD_TOKEN',
   'BOA_GUILD_ID',
   'BOA_GOVERNOR_ROLE_ID',
-  'BOA_APPROVAL_CHANNEL_ID',
+  'BOA_AUDIT_LOG_CHANNEL_ID',
 ] as const;
 
 for (const key of requiredEnvVars) {
