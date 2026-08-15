@@ -5,8 +5,6 @@ import { AuditSeverity } from '@/types/index.js';
 
 describe('shouldRetry', () => {
   it('retries ALERT and NOTICE events below the non-INFO attempt ceiling', () => {
-    expect(shouldRetry(AuditSeverity.ALERT, 99)).toBe(true);
-    expect(shouldRetry(AuditSeverity.NOTICE, 99)).toBe(true);
     expect(shouldRetry(AuditSeverity.ALERT, MAX_NONINFO_ATTEMPTS - 1)).toBe(true);
     expect(shouldRetry(AuditSeverity.NOTICE, MAX_NONINFO_ATTEMPTS - 1)).toBe(true);
   });

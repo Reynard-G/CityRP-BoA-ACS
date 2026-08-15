@@ -60,14 +60,31 @@ async function post(discordClient: Client<true>, row: AuditEventRow): Promise<bo
   }
 }
 
-async function flushUndelivered(discordClient: Client<true>): Promise<void> {
+// Exported for testing: the drain loop's termination behaviour (bounded even
+// against an unbounded backlog or a failing query) is the highest-risk part of
+// this file and needs direct coverage.
+export async function flushUndelivered(discordClient: Client<true>): Promise<void> {
   // A backlog larger than FLUSH_LIMIT needs more than one pass: each row's
   // NOTIFY was already consumed, so rows past the first page have no other
   // delivery path until the next reconnect. Loop until a pass comes back under
   // the page size. If a full pass delivers nothing, everything remaining is
   // failing (e.g. the channel is down) — stop rather than spin.
+  //
+  // flushUndelivered must never reject: it is awaited directly by onConnect,
+  // and pgListener treats an onConnect rejection as a failed connect attempt
+  // (tearing down the socket and escalating reconnect backoff) — worse, LISTEN
+  // is only issued after onConnect resolves, so a rejection here also delays
+  // the live notification path from starting at all. If the query itself is
+  // failing, break rather than continue: the next iteration will fail the same
+  // way, so retrying immediately just spins.
   for (;;) {
-    const pending = await getUndeliveredAuditEvents();
+    let pending: AuditEventRow[];
+    try {
+      pending = await getUndeliveredAuditEvents();
+    } catch (err) {
+      logger.warn({ err }, 'Failed to query undelivered audit events, stopping this flush');
+      return;
+    }
     if (pending.length === 0) return;
 
     logger.info({ count: pending.length }, 'Flushing undelivered audit events');
@@ -97,7 +114,7 @@ export function startAuditListener(discordClient: Client<true>): void {
 // pgListener fires each notification as an independent, un-awaited async chain,
 // so two events inserted back-to-back can race through getAuditEventById on
 // separate pooled connections and reach the channel out of order. Chaining every
-// notification behind a single module-level promise serialises the live path to
+// notification behind a single closure-held promise serialises the live path to
 // match the flush loop's chronological guarantee. The .catch keeps a single
 // failure from poisoning the chain for events queued behind it.
 function enqueueNotification(discordClient: Client<true>): (payload: string) => Promise<void> {
