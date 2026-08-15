@@ -2,9 +2,10 @@ import { MessageFlags } from 'discord-api-types/v10';
 import { AttachmentBuilder, type ButtonInteraction } from 'discord.js';
 
 import { notifyGuildInSystemChannel } from '@/api/discord.js';
+import { emitAuditEvent } from '@/audit/emit.js';
 import { approveGuild, getGuild, rejectGuild } from '@/db/queries/guilds.js';
 import logger from '@/logger.js';
-import { GuildStatus } from '@/types/index.js';
+import { AuditEventType, GuildStatus } from '@/types/index.js';
 import { buildBankStatusChangeCard } from '@/ui/cards/bank.js';
 import { warningEmbed } from '@/ui/embeds.js';
 
@@ -71,8 +72,20 @@ export async function processBankRegistration(
 
   if (targetStatus === GuildStatus.APPROVED) {
     await approveGuild(targetGuildId, interaction.user.id);
+    await emitAuditEvent({
+      type: AuditEventType.BANK_APPROVED,
+      actorId: interaction.user.id,
+      guildId: targetGuildId,
+      bankName: guild.bankName,
+    });
   } else {
     await rejectGuild(targetGuildId, interaction.user.id);
+    await emitAuditEvent({
+      type: AuditEventType.BANK_REJECTED,
+      actorId: interaction.user.id,
+      guildId: targetGuildId,
+      bankName: guild.bankName,
+    });
   }
 
   logger.info(

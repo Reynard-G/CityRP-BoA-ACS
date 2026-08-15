@@ -8,6 +8,7 @@ import { ButtonStyle, MessageFlags } from 'discord-api-types/v10';
 import { AttachmentBuilder } from 'discord.js';
 
 import { notifyGuildInSystemChannel } from '@/api/discord.js';
+import { emitAuditEvent } from '@/audit/emit.js';
 import {
   approveGuild,
   createGuild,
@@ -16,7 +17,7 @@ import {
   resubmitGuild,
 } from '@/db/queries/guilds.js';
 import logger from '@/logger.js';
-import { GuildStatus } from '@/types/index.js';
+import { AuditEventType, GuildStatus } from '@/types/index.js';
 import {
   buildBankInfoCard,
   buildBankRegistrationCard,
@@ -144,6 +145,13 @@ export class BankCommand extends Subcommand {
 
     await approveGuild(guildId, interaction.user.id);
 
+    await emitAuditEvent({
+      type: AuditEventType.BANK_APPROVED,
+      actorId: interaction.user.id,
+      guildId,
+      bankName: guild.bankName,
+    });
+
     const statusBuffer = await buildBankStatusChangeCard({
       guildLabel,
       status: GuildStatus.APPROVED,
@@ -214,6 +222,13 @@ export class BankCommand extends Subcommand {
 
     await rejectGuild(guildId, interaction.user.id);
 
+    await emitAuditEvent({
+      type: AuditEventType.BANK_REJECTED,
+      actorId: interaction.user.id,
+      guildId,
+      bankName: guild.bankName,
+    });
+
     const statusBuffer = await buildBankStatusChangeCard({
       guildLabel,
       status: GuildStatus.REJECTED,
@@ -262,6 +277,14 @@ export class BankCommand extends Subcommand {
     } else {
       await createGuild(guildId, bankName, staffRoleId);
     }
+
+    await emitAuditEvent({
+      type: AuditEventType.BANK_REGISTRATION_SUBMITTED,
+      actorId: interaction.user.id,
+      guildId,
+      bankName,
+      resubmission: existing?.status === GuildStatus.REJECTED,
+    });
 
     const approvalChannelId = process.env.BOA_AUDIT_LOG_CHANNEL_ID!;
     const approvalChannel = await interaction.client.channels.fetch(approvalChannelId);

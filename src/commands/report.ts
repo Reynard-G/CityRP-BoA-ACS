@@ -5,6 +5,7 @@ import { AttachmentBuilder } from 'discord.js';
 import { DateTime } from 'luxon';
 
 import { resolveIGN } from '@/api/minecraft.js';
+import { emitAuditEvent } from '@/audit/emit.js';
 import { getCitizen, getCitizensByIds } from '@/db/queries/citizens.js';
 import {
   getAvailableMonths,
@@ -19,6 +20,7 @@ import {
 } from '@/db/queries/tradelines.js';
 import { buildReportModal } from '@/interaction-handlers/modals/reportSubmit.js';
 import logger from '@/logger.js';
+import { AuditEventType } from '@/types/index.js';
 import { buildReportViewCard } from '@/ui/cards/report.js';
 import { pendingEmbed, warningEmbed } from '@/ui/embeds.js';
 import { PermissionError } from '@/utils/errors.js';
@@ -283,6 +285,15 @@ export class ReportCommand extends Subcommand {
 
     const tradeline = await openTradeline(guildId, citizen.id, amount, interaction.user.id);
 
+    await emitAuditEvent({
+      type: AuditEventType.TRADELINE_OPENED,
+      actorId: interaction.user.id,
+      guildId,
+      citizenId: citizen.id,
+      tradelineId: tradeline.id,
+      amount,
+    });
+
     await interaction.reply({
       embeds: [
         pendingEmbed('Tradeline Opened').setDescription(
@@ -342,6 +353,15 @@ export class ReportCommand extends Subcommand {
       });
       return;
     }
+
+    await emitAuditEvent({
+      type: AuditEventType.TRADELINE_CLOSED,
+      actorId: interaction.user.id,
+      guildId,
+      citizenId: tradeline.citizenId,
+      tradelineId,
+      originalBal: tradeline.originalBal,
+    });
 
     await interaction.editReply({
       embeds: [

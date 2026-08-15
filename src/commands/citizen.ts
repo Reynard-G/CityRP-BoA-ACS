@@ -5,6 +5,7 @@ import { AttachmentBuilder } from 'discord.js';
 
 import { buildBodyUrl } from '@/api/discord.js';
 import { lookupByIGN } from '@/api/minecraft.js';
+import { emitAuditEvent } from '@/audit/emit.js';
 import {
   getCitizen,
   getCitizenByMinecraftUuid,
@@ -13,6 +14,7 @@ import {
 } from '@/db/queries/citizens.js';
 import { buildCitizenConfirmRow } from '@/interaction-handlers/buttons/citizen/_shared.js';
 import logger from '@/logger.js';
+import { AuditEventType } from '@/types/index.js';
 import { buildCitizenConfirmCard, buildCitizenUnlinkCard } from '@/ui/cards/citizen.js';
 import { warningEmbed } from '@/ui/embeds.js';
 import { requireGovernor } from '@/utils/permissions.js';
@@ -216,6 +218,13 @@ export class CitizenCommand extends Subcommand {
     }
 
     await unlinkCitizenMinecraft(targetId);
+
+    await emitAuditEvent({
+      type: AuditEventType.CITIZEN_UNLINKED,
+      actorId: interaction.user.id,
+      citizenId: targetId,
+      previousIgn: citizen.minecraftIgn,
+    });
 
     const buffer = await buildCitizenUnlinkCard({
       username: targetUser.username,

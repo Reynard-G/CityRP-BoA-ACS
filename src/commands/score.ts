@@ -4,6 +4,7 @@ import { MessageFlags } from 'discord-api-types/v10';
 import { AttachmentBuilder } from 'discord.js';
 
 import { buildHeadUrl, fetchDisplayName } from '@/api/discord.js';
+import { emitAuditEvent } from '@/audit/emit.js';
 import { getOrCreateCitizen } from '@/db/queries/citizens.js';
 import {
   applyHardInquiry,
@@ -12,6 +13,7 @@ import {
 } from '@/db/queries/scores.js';
 import logger from '@/logger.js';
 import { hardInquiriesTotal } from '@/metrics.js';
+import { AuditEventType } from '@/types/index.js';
 import { buildScoreAdjustCard, buildScoreInquiryCard } from '@/ui/cards/score.js';
 import { infoEmbed, warningEmbed } from '@/ui/embeds.js';
 import { renderScoreCheck } from '@/ui/views/scoreCheck.js';
@@ -193,6 +195,16 @@ export class ScoreCommand extends Subcommand {
       interaction.user.id,
     );
 
+    await emitAuditEvent({
+      type: AuditEventType.SCORE_ADJUSTED,
+      actorId: interaction.user.id,
+      citizenId: citizen.id,
+      oldScore,
+      newScore,
+      effectiveDelta,
+      reason,
+    });
+
     if (effectiveDelta === 0) {
       const boundary = delta > 0 ? SCORE_MAX : SCORE_MIN;
       await interaction.editReply({
@@ -267,6 +279,16 @@ export class ScoreCommand extends Subcommand {
       targetId,
       interaction.guildId!,
     );
+
+    await emitAuditEvent({
+      type: AuditEventType.HARD_INQUIRY_APPLIED,
+      actorId: interaction.user.id,
+      guildId: interaction.guildId!,
+      citizenId: citizen.id,
+      oldScore,
+      newScore,
+      effectiveDelta,
+    });
 
     hardInquiriesTotal.inc();
 

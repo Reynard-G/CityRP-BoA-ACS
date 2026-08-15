@@ -2,6 +2,7 @@ import { InteractionHandler, InteractionHandlerTypes } from '@sapphire/framework
 import { AttachmentBuilder, type ButtonInteraction } from 'discord.js';
 
 import { buildHeadUrl, fetchDisplayName } from '@/api/discord.js';
+import { emitAuditEvent } from '@/audit/emit.js';
 import {
   getCitizen,
   getCitizenByMinecraftUuid,
@@ -9,6 +10,7 @@ import {
   updateCitizenIgnCache,
 } from '@/db/queries/citizens.js';
 import logger from '@/logger.js';
+import { AuditEventType } from '@/types/index.js';
 import { buildCitizenAccountCard } from '@/ui/cards/citizen.js';
 import { warningEmbed } from '@/ui/embeds.js';
 
@@ -83,6 +85,15 @@ export class CitizenUpdateConfirmButton extends InteractionHandler {
     } else {
       await setCitizenMinecraft(userId, newUuid, newUsername);
     }
+
+    await emitAuditEvent({
+      type: AuditEventType.CITIZEN_IGN_UPDATED,
+      actorId: userId,
+      citizenId: userId,
+      previousIgn: citizen.minecraftIgn,
+      ign: newUsername,
+      uuid: newUuid,
+    });
 
     const headUrl = buildHeadUrl(newUuid);
     const displayName = await fetchDisplayName(interaction, userId, interaction.user.username);

@@ -2,10 +2,11 @@ import { InteractionHandler, InteractionHandlerTypes } from '@sapphire/framework
 import { MessageFlags } from 'discord-api-types/v10';
 import { AttachmentBuilder, type ButtonInteraction } from 'discord.js';
 
+import { emitAuditEvent } from '@/audit/emit.js';
 import { getOrCreateReportBatch, recordTradelineUpdate } from '@/db/queries/reports.js';
 import { getTradeline } from '@/db/queries/tradelines.js';
 import logger from '@/logger.js';
-import { PaymentStatus } from '@/types/index.js';
+import { AuditEventType, PaymentStatus } from '@/types/index.js';
 import { buildReportSubmissionCard } from '@/ui/cards/report.js';
 import { warningEmbed } from '@/ui/embeds.js';
 
@@ -95,6 +96,19 @@ export class ReportConfirmButton extends InteractionHandler {
       outstandingBal,
       qualifiesSbb,
     );
+
+    await emitAuditEvent({
+      type: AuditEventType.TRADELINE_UPDATE_SUBMITTED,
+      actorId: userId,
+      guildId,
+      citizenId: tradeline.citizenId,
+      tradelineId,
+      batchId: reportBatch.id,
+      month,
+      paymentStatus: paymentStatus as PaymentStatus,
+      outstandingBal,
+      qualifiesForSbb: qualifiesSbb,
+    });
 
     logger.info(
       { batchId: reportBatch.id, guildId, submittedBy: userId, month, tradelineId },
