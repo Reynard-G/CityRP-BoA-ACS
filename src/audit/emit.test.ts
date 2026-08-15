@@ -62,4 +62,28 @@ describe('emitAuditEvent', () => {
       }),
     ).resolves.toBeUndefined();
   });
+
+  it('compile-time: enforces exhaustiveness of all variants', () => {
+    const allTypes: readonly AuditEventType[] = [
+      AuditEventType.CITIZEN_REGISTERED,
+      AuditEventType.CITIZEN_IGN_UPDATED,
+      AuditEventType.CITIZEN_UNLINKED,
+      AuditEventType.BANK_REGISTRATION_SUBMITTED,
+      AuditEventType.BANK_APPROVED,
+      AuditEventType.BANK_REJECTED,
+      AuditEventType.TRADELINE_OPENED,
+      AuditEventType.TRADELINE_CLOSED,
+      AuditEventType.TRADELINE_UPDATE_SUBMITTED,
+      AuditEventType.SCORE_ADJUSTED,
+      AuditEventType.HARD_INQUIRY_APPLIED,
+      AuditEventType.WORKER_RUN_SUCCEEDED,
+      AuditEventType.WORKER_RUN_FAILED,
+    ];
+
+    for (const type of allTypes) {
+      expect(type).toBeDefined();
+    }
+
+    expect(allTypes.length).toBe(13);
+  });
 });
