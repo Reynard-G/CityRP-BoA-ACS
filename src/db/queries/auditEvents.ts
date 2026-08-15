@@ -1,12 +1,17 @@
 import { and, asc, eq, isNull, lt, ne, or, sql } from 'drizzle-orm';
 
-import { MAX_INFO_ATTEMPTS } from '@/audit/retry.js';
+import { MAX_INFO_ATTEMPTS, MAX_NONINFO_ATTEMPTS } from '@/audit/retry.js';
 import { db } from '@/db/client.js';
 import { auditEvents } from '@/db/schema.js';
 import { type AuditEventRow, AuditSeverity } from '@/types/index.js';
 
-const FLUSH_LIMIT = 100;
+export const FLUSH_LIMIT = 100;
 
+// Mirrors src/audit/retry.ts:shouldRetry. Kept in sync explicitly rather than
+// calling shouldRetry per-row so the ceiling is enforced in SQL (the flush query
+// must not even select rows that have given up) — the two must express the same
+// policy or a row could be selected here and then skipped by shouldRetry, or vice
+// versa.
 export async function getUndeliveredAuditEvents(): Promise<AuditEventRow[]> {
   return db
     .select()
@@ -15,8 +20,14 @@ export async function getUndeliveredAuditEvents(): Promise<AuditEventRow[]> {
       and(
         isNull(auditEvents.deliveredAt),
         or(
-          ne(auditEvents.severity, AuditSeverity.INFO),
-          lt(auditEvents.attempts, MAX_INFO_ATTEMPTS),
+          and(
+            eq(auditEvents.severity, AuditSeverity.INFO),
+            lt(auditEvents.attempts, MAX_INFO_ATTEMPTS),
+          ),
+          and(
+            ne(auditEvents.severity, AuditSeverity.INFO),
+            lt(auditEvents.attempts, MAX_NONINFO_ATTEMPTS),
+          ),
         ),
       ),
     )
