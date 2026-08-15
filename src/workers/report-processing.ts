@@ -1,5 +1,6 @@
 import { and, desc, eq, gt, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 
+import { emitAuditEvent } from '@/audit/emit.js';
 import pool, { db } from '@/db/client.js';
 import {
   citizens,
@@ -18,7 +19,7 @@ import {
   scoreEventsTotal,
   tradelineUpdatesFlaggedTotal,
 } from '@/metrics.js';
-import { DebtTier, GuildStatus, ScoreEventType } from '@/types/index.js';
+import { AuditEventType, DebtTier, GuildStatus, ScoreEventType } from '@/types/index.js';
 import { clampScore } from '@/utils/scoreTier.js';
 import {
   DebtTierThreshold,
@@ -172,11 +173,14 @@ async function applyScoreDelta(tx: Tx, delta: ScoreDelta): Promise<void> {
   }
 }
 
-async function processMonth(month: string, thresholds: DebtTierThreshold[]): Promise<void> {
+async function processMonth(
+  month: string,
+  thresholds: DebtTierThreshold[],
+): Promise<{ scored: number; flagged: number }> {
   const items = await fetchUpdatesForMonth(month);
   if (items.length === 0) {
     log.info({ month }, 'No unprocessed items for month');
-    return;
+    return { scored: 0, flagged: 0 };
   }
 
   const zeroBalTradelineIds = items.filter(i => i.outstandingBal === 0).map(i => i.tradelineId);
@@ -227,13 +231,18 @@ async function processMonth(month: string, thresholds: DebtTierThreshold[]): Pro
       },
       'Month processed successfully',
     );
+
+    return { scored: plan.scoredLabels.length, flagged: plan.flagged.length };
   } catch (err) {
     log.error({ month, err }, 'Failed to process month, transaction rolled back');
     throw err;
   }
 }
 
-async function run(): Promise<void> {
+// Accumulates into `counts` as it goes (rather than only returning at the end) so that
+// if the AggregateError below is thrown after some months succeeded, the caller still has
+// an honest partial tally to report in the WORKER_RUN_FAILED audit event.
+async function run(counts: Record<string, number>): Promise<void> {
   const locked = await acquireWorkerLock();
   if (!locked) {
     log.warn('Another report processing worker is already running, exiting');
@@ -242,6 +251,7 @@ async function run(): Promise<void> {
 
   const months = await fetchMonthsWithUnprocessed();
   log.info({ count: months.length }, 'Report processing worker started');
+  counts.months = months.length;
 
   if (months.length === 0) {
     log.info({ count: 0, failed: 0 }, 'Report processing worker complete');
@@ -252,13 +262,16 @@ async function run(): Promise<void> {
   const failures: Array<{ month: string; err: unknown }> = [];
   for (const month of months) {
     try {
-      await processMonth(month, thresholds);
+      const { scored, flagged } = await processMonth(month, thresholds);
+      counts.scored += scored;
+      counts.flagged += flagged;
     } catch (err) {
       log.error({ month, err }, 'Month failed; continuing with remaining months');
       failures.push({ month, err });
     }
   }
 
+  counts.failed = failures.length;
   log.info({ count: months.length, failed: failures.length }, 'Report processing worker complete');
 
   if (failures.length > 0) {
@@ -269,12 +282,39 @@ async function run(): Promise<void> {
   }
 }
 
+// AggregateError.message alone (e.g. "2 of 5 month(s) failed") loses the per-month
+// causes; fold their messages in so the audit event's error string is actionable
+// instead of a bare count.
+function formatWorkerError(err: unknown): string {
+  if (err instanceof AggregateError) {
+    const causes = err.errors.map(e => (e instanceof Error ? e.message : String(e))).join('; ');
+    return `${err.message}: ${causes}`;
+  }
+  if (err instanceof Error) return `${err.name}: ${err.message}`;
+  return String(err);
+}
+
+const startedAt = Date.now();
+const counts: Record<string, number> = { months: 0, failed: 0, scored: 0, flagged: 0 };
 try {
-  await run();
+  await run(counts);
   reportProcessingRuns.inc({ status: 'success' });
+  await emitAuditEvent({
+    type: AuditEventType.WORKER_RUN_SUCCEEDED,
+    worker: 'report-processing',
+    durationMs: Date.now() - startedAt,
+    counts,
+  });
 } catch (err) {
   reportProcessingRuns.inc({ status: 'failure' });
   errorsTotal.inc({ component: 'report-processing' });
+  await emitAuditEvent({
+    type: AuditEventType.WORKER_RUN_FAILED,
+    worker: 'report-processing',
+    durationMs: Date.now() - startedAt,
+    counts,
+    error: formatWorkerError(err),
+  });
   throw err;
 } finally {
   await pool.end();

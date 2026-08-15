@@ -1,17 +1,18 @@
 import { and, eq, lte, sql } from 'drizzle-orm';
 
+import { emitAuditEvent } from '@/audit/emit.js';
 import pool, { db } from '@/db/client.js';
 import { citizens, hardInquiries, pendingNotifications, scoreEvents } from '@/db/schema.js';
 import logger, { shutdownLogger } from '@/logger.js';
 import { errorsTotal } from '@/metrics.js';
-import { ScoreEventType } from '@/types/index.js';
+import { AuditEventType, ScoreEventType } from '@/types/index.js';
 import { clampScore } from '@/utils/scoreTier.js';
 
 const log = logger.child({ component: 'inquiry-expiry' });
 
 const INQUIRY_RESTORE_DELTA = 5;
 
-async function run(): Promise<void> {
+async function run(): Promise<Record<string, number>> {
   const expired = await db
     .select({
       id: hardInquiries.id,
@@ -24,6 +25,7 @@ async function run(): Promise<void> {
 
   log.info({ count: expired.length }, 'Processing expired hard inquiries');
 
+  let restoredCount = 0;
   for (const inquiry of expired) {
     try {
       await db.transaction(async tx => {
@@ -74,6 +76,7 @@ async function run(): Promise<void> {
           'Inquiry restored',
         );
       });
+      restoredCount++;
     } catch (err) {
       log.error(
         { inquiryId: inquiry.id, citizenId: inquiry.citizenId, err },
@@ -83,12 +86,28 @@ async function run(): Promise<void> {
   }
 
   log.info({ count: expired.length }, 'Inquiry expiry run complete');
+  return { expired: expired.length, restored: restoredCount };
 }
 
+const startedAt = Date.now();
+let counts: Record<string, number> = {};
 try {
-  await run();
+  counts = await run();
+  await emitAuditEvent({
+    type: AuditEventType.WORKER_RUN_SUCCEEDED,
+    worker: 'inquiry-expiry',
+    durationMs: Date.now() - startedAt,
+    counts,
+  });
 } catch (err) {
   errorsTotal.inc({ component: 'inquiry-expiry' });
+  await emitAuditEvent({
+    type: AuditEventType.WORKER_RUN_FAILED,
+    worker: 'inquiry-expiry',
+    durationMs: Date.now() - startedAt,
+    counts,
+    error: err instanceof Error ? `${err.name}: ${err.message}` : String(err),
+  });
   throw err;
 } finally {
   await pool.end();
