@@ -20,6 +20,7 @@ import {
   tradelineUpdatesFlaggedTotal,
 } from '@/metrics.js';
 import { AuditEventType, DebtTier, GuildStatus, ScoreEventType } from '@/types/index.js';
+import { formatWorkerError } from '@/utils/errors.js';
 import { clampScore } from '@/utils/scoreTier.js';
 import {
   DebtTierThreshold,
@@ -239,10 +240,21 @@ async function processMonth(
   }
 }
 
+// Concrete keys (rather than a bare Record<string, number>) so `+=` can't silently
+// produce NaN from a missing property -- a caller that passes an incomplete object is
+// a compile error, not a bad audit payload. Extends Record<string, number> so it still
+// satisfies AuditEvent's `counts` field at the emit call sites.
+interface RunCounts extends Record<string, number> {
+  months: number;
+  failed: number;
+  scored: number;
+  flagged: number;
+}
+
 // Accumulates into `counts` as it goes (rather than only returning at the end) so that
 // if the AggregateError below is thrown after some months succeeded, the caller still has
 // an honest partial tally to report in the WORKER_RUN_FAILED audit event.
-async function run(counts: Record<string, number>): Promise<void> {
+async function run(counts: RunCounts): Promise<void> {
   const locked = await acquireWorkerLock();
   if (!locked) {
     log.warn('Another report processing worker is already running, exiting');
@@ -268,10 +280,10 @@ async function run(counts: Record<string, number>): Promise<void> {
     } catch (err) {
       log.error({ month, err }, 'Month failed; continuing with remaining months');
       failures.push({ month, err });
+      counts.failed++;
     }
   }
 
-  counts.failed = failures.length;
   log.info({ count: months.length, failed: failures.length }, 'Report processing worker complete');
 
   if (failures.length > 0) {
@@ -282,20 +294,8 @@ async function run(counts: Record<string, number>): Promise<void> {
   }
 }
 
-// AggregateError.message alone (e.g. "2 of 5 month(s) failed") loses the per-month
-// causes; fold their messages in so the audit event's error string is actionable
-// instead of a bare count.
-function formatWorkerError(err: unknown): string {
-  if (err instanceof AggregateError) {
-    const causes = err.errors.map(e => (e instanceof Error ? e.message : String(e))).join('; ');
-    return `${err.message}: ${causes}`;
-  }
-  if (err instanceof Error) return `${err.name}: ${err.message}`;
-  return String(err);
-}
-
 const startedAt = Date.now();
-const counts: Record<string, number> = { months: 0, failed: 0, scored: 0, flagged: 0 };
+const counts: RunCounts = { months: 0, failed: 0, scored: 0, flagged: 0 };
 try {
   await run(counts);
   reportProcessingRuns.inc({ status: 'success' });

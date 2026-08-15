@@ -6,6 +6,7 @@ import { citizens, hardInquiries, pendingNotifications, scoreEvents } from '@/db
 import logger, { shutdownLogger } from '@/logger.js';
 import { errorsTotal } from '@/metrics.js';
 import { AuditEventType, ScoreEventType } from '@/types/index.js';
+import { formatWorkerError } from '@/utils/errors.js';
 import { clampScore } from '@/utils/scoreTier.js';
 
 const log = logger.child({ component: 'inquiry-expiry' });
@@ -28,7 +29,10 @@ async function run(): Promise<Record<string, number>> {
   let restoredCount = 0;
   for (const inquiry of expired) {
     try {
-      await db.transaction(async tx => {
+      // An early `return` from a Drizzle transaction callback still commits and
+      // resolves normally, so the "already restored" skip path must signal that
+      // explicitly via its return value rather than by not throwing.
+      const restored = await db.transaction(async tx => {
         const marked = await tx
           .update(hardInquiries)
           .set({ restored: true })
@@ -40,7 +44,7 @@ async function run(): Promise<Record<string, number>> {
             { inquiryId: inquiry.id },
             'Inquiry already restored by another process, skipping',
           );
-          return;
+          return false;
         }
 
         const [citizenRow] = await tx
@@ -75,8 +79,9 @@ async function run(): Promise<Record<string, number>> {
           { inquiryId: inquiry.id, citizenId: inquiry.citizenId, newScore },
           'Inquiry restored',
         );
+        return true;
       });
-      restoredCount++;
+      if (restored) restoredCount++;
     } catch (err) {
       log.error(
         { inquiryId: inquiry.id, citizenId: inquiry.citizenId, err },
@@ -106,7 +111,7 @@ try {
     worker: 'inquiry-expiry',
     durationMs: Date.now() - startedAt,
     counts,
-    error: err instanceof Error ? `${err.name}: ${err.message}` : String(err),
+    error: formatWorkerError(err),
   });
   throw err;
 } finally {
