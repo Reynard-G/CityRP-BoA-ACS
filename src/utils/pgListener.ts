@@ -38,7 +38,7 @@ async function connect(options: PgListenerOptions, attempt: number): Promise<voi
     // Flush anything that arrived while we were offline before starting to listen
     await options.onConnect();
 
-    await db.query(`LISTEN ${options.channel}`);
+    await db.query(`LISTEN ${pg.escapeIdentifier(options.channel)}`);
     logger.debug({ channel: options.channel }, 'Listening on channel');
 
     db.on('notification', msg => {

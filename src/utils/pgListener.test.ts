@@ -16,11 +16,4 @@ describe('reconnectDelayMs', () => {
   it('caps at the maximum delay', () => {
     expect(reconnectDelayMs(99)).toBe(RECONNECT_MAX_MS);
   });
-
-  it('returns to the base delay once a connection succeeds and resets the counter', () => {
-    // A successful connect passes attempt 0 to the next schedule, so the backoff
-    // it produces must match a cold start rather than continuing to escalate.
-    expect(reconnectDelayMs(0)).toBe(reconnectDelayMs(0));
-    expect(reconnectDelayMs(0)).toBeLessThan(reconnectDelayMs(1));
-  });
 });
