@@ -285,15 +285,6 @@ export class ReportCommand extends Subcommand {
 
     const tradeline = await openTradeline(guildId, citizen.id, amount, interaction.user.id);
 
-    await emitAuditEvent({
-      type: AuditEventType.TRADELINE_OPENED,
-      actorId: interaction.user.id,
-      guildId,
-      citizenId: citizen.id,
-      tradelineId: tradeline.id,
-      amount,
-    });
-
     await interaction.reply({
       embeds: [
         pendingEmbed('Tradeline Opened').setDescription(
@@ -306,6 +297,15 @@ export class ReportCommand extends Subcommand {
           ].join('\n'),
         ),
       ],
+    });
+
+    await emitAuditEvent({
+      type: AuditEventType.TRADELINE_OPENED,
+      actorId: interaction.user.id,
+      guildId,
+      citizenId: citizen.id,
+      tradelineId: tradeline.id,
+      amount,
     });
 
     logger.info(

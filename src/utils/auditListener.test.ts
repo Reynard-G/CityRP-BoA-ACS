@@ -1,4 +1,5 @@
 import type { Client } from 'discord.js';
+import { DateTime } from 'luxon';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type AuditEventRow, AuditEventType, AuditSeverity } from '@/types/index.js';
@@ -30,7 +31,10 @@ vi.mock('@/db/queries/auditEvents.js', () => ({
 }));
 
 vi.mock('@/ui/auditEmbed.js', () => ({
-  renderAuditEmbed: vi.fn(() => ({ setFooter: vi.fn().mockReturnThis() })),
+  renderAuditEmbed: vi.fn(() => ({
+    setFooter: vi.fn().mockReturnThis(),
+    setTimestamp: vi.fn().mockReturnThis(),
+  })),
 }));
 
 function makeRow(id: number): AuditEventRow {
@@ -42,7 +46,7 @@ function makeRow(id: number): AuditEventRow {
     guildId: null,
     subjectId: null,
     payload: { type: AuditEventType.WORKER_RUN_SUCCEEDED, worker: 'w', durationMs: 1, counts: {} },
-    createdAt: null as never,
+    createdAt: DateTime.fromISO('2026-01-01T00:00:00Z'),
     deliveredAt: null,
     attempts: 0,
   };

@@ -3,7 +3,7 @@ import { EmbedBuilder } from '@discordjs/builders';
 import { AUDIT_SEVERITY, type AuditEvent } from '@/audit/events.js';
 import { AuditEventType, AuditSeverity } from '@/types/index.js';
 import { Colors } from '@/ui/colors.js';
-import { formatMoney } from '@/utils/formatters.js';
+import { formatMoney, formatPaymentStatus } from '@/utils/formatters.js';
 
 const SEVERITY_COLORS: Record<AuditSeverity, number> = {
   [AuditSeverity.INFO]: Colors.Primary,
@@ -103,7 +103,7 @@ function describe(event: AuditEvent): Rendered {
           `**Tradeline ID:** \`${event.tradelineId}\``,
           `**Borrower:** <@${event.citizenId}>`,
           `**Month:** ${event.month} (batch \`${event.batchId}\`)`,
-          `**Payment Status:** ${event.paymentStatus}`,
+          `**Payment Status:** ${formatPaymentStatus(event.paymentStatus)}`,
           `**Outstanding:** ${formatMoney(event.outstandingBal)}`,
           `**Qualifies for SBB:** ${event.qualifiesForSbb ? 'Yes' : 'No'}`,
           `**Submitted by:** <@${event.actorId}>`,

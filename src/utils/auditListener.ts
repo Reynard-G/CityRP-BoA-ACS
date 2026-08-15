@@ -47,9 +47,11 @@ async function post(discordClient: Client<true>, row: AuditEventRow): Promise<bo
       return false;
     }
 
-    const embed = renderAuditEmbed(row.payload as AuditEvent).setFooter({
-      text: `Audit #${row.id}`,
-    });
+    const embed = renderAuditEmbed(row.payload as AuditEvent)
+      .setFooter({
+        text: `Audit #${row.id}`,
+      })
+      .setTimestamp(row.createdAt.toJSDate());
     await channel.send({ embeds: [embed] });
     await markAuditEventDelivered(row.id);
     return true;
